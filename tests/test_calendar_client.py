@@ -1,11 +1,7 @@
 from types import SimpleNamespace
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parents[1]))
-
-from calendar_client import CalendarClient
-from config import CALENDAR_ID
+from google_calendar_poster.calendar_client import CalendarClient
+from google_calendar_poster.config import CALENDAR_ID, END_DATE, START_DATE
 
 
 class FakeLogger:
@@ -54,8 +50,10 @@ def test_list_events_includes_complete_boundary_dates():
     client.list_events()
 
     request = events.calls[0][1]
-    assert request["timeMin"].startswith("2026-09-03T00:00:00")
-    assert request["timeMax"].startswith("2027-11-04T00:00:00")
+    assert request["timeMin"] == START_DATE.floor("day").format("YYYY-MM-DDT00:00:00ZZ")
+    assert request["timeMax"] == END_DATE.shift(days=1).floor("day").format(
+        "YYYY-MM-DDT00:00:00ZZ"
+    )
 
 
 def test_post_event_inserts_using_calendar_service():

@@ -1,3 +1,7 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "google-calendar-poster"
 version = "0.1.0"
@@ -13,6 +17,9 @@ dependencies = [
     "requests",
     "python-tools",
 ]
+
+[project.scripts]
+google-calendar-poster = "google_calendar_poster.main:cli"
 
 [dependency-groups]
 dev = [

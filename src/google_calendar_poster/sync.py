@@ -2,7 +2,7 @@ import logging
 from collections.abc import Sequence
 from typing import Any
 
-from models import CalendarEvent
+from .models import CalendarEvent
 
 
 def synchronize(

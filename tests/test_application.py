@@ -1,9 +1,6 @@
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parents[1]))
-
-from application import run, run_with_error_reporting
+from google_calendar_poster.application import run, run_with_error_reporting
 
 
 class FakeLogger:

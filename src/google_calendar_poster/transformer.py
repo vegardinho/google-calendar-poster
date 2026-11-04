@@ -8,15 +8,15 @@ from typing import Any
 import arrow
 from arrow import Arrow
 
-from config import (
+from .config import (
     D_FORMAT,
     EVENTOR_EVENT_URL,
     MAX_EVENT_DURATION_DAYS,
     T_FORMAT,
     TIMEZONE,
 )
-from eventor_client import local_name, text
-from models import CalendarEvent
+from .eventor_client import local_name, text
+from .models import CalendarEvent
 
 
 def make_packet(event: Any, documents: list[tuple[str, str]]) -> CalendarEvent:

@@ -8,9 +8,9 @@ from typing import Any
 from python_tools.email_errors import email_errors
 from python_tools.my_logger import MyLogger
 
-from application import run, run_with_error_reporting
-from calendar_client import CalendarClient
-from config import (
+from .application import run, run_with_error_reporting
+from .calendar_client import CalendarClient
+from .config import (
     DEBUG_LOG_FILE,
     EMAIL_ERR_FILE,
     EMAIL_PASSWORD_FILE,
@@ -21,10 +21,10 @@ from config import (
     INFO_LOG_FILE,
     START_DATE,
 )
-from eventor_client import EventorClient, load_api_key
-from models import CalendarEvent
-from sync import synchronize
-from transformer import make_packet, should_include_event
+from .eventor_client import EventorClient, load_api_key
+from .models import CalendarEvent
+from .sync import synchronize
+from .transformer import make_packet, should_include_event
 
 
 def retrieve_logger() -> logging.Logger:
@@ -118,7 +118,8 @@ def _calendar_client(service: Any) -> CalendarClient:
     return CalendarClient(log, service)
 
 
-if __name__ == "__main__":
+def cli() -> None:
+    """Parse command-line options and run one synchronization cycle."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--dry-run",
@@ -135,3 +136,7 @@ if __name__ == "__main__":
         INFO_LOG_FILE,
         __file__,
     )
+
+
+if __name__ == "__main__":
+    cli()

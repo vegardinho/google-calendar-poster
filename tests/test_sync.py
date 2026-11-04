@@ -1,9 +1,4 @@
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).parents[1]))
-
-from sync import synchronize
+from google_calendar_poster.sync import synchronize
 
 
 class FakeLogger:

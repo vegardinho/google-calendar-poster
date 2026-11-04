@@ -7,7 +7,7 @@ from typing import Any
 
 import requests
 
-from config import EVENTOR_API_KEY_VARIABLE, EVENTOR_API_URL, env_file_path
+from .config import EVENTOR_API_KEY_VARIABLE, EVENTOR_API_URL, env_file_path
 
 
 DEFAULT_TIMEOUT_SECONDS = 30

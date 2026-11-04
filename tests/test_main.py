@@ -1,12 +1,8 @@
 import logging
 import sys
 from types import ModuleType, SimpleNamespace
-from pathlib import Path
 
 import pytest
-
-
-sys.path.insert(0, str(Path(__file__).parents[1]))
 
 email_errors = ModuleType("email_errors")
 email_errors.email_errors = lambda *args: None
@@ -29,10 +25,7 @@ class FakeLogger:
 my_logger.MyLogger = FakeLogger
 sys.modules.setdefault("my_logger", my_logger)
 
-import config
-import eventor_client
-import main
-import transformer
+from google_calendar_poster import config, eventor_client, main, transformer
 
 
 def response(xml):

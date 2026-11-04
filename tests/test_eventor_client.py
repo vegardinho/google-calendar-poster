@@ -1,14 +1,10 @@
 import logging
-import sys
 from types import SimpleNamespace
-from pathlib import Path
 
 import pytest
 import requests
 
-sys.path.insert(0, str(Path(__file__).parents[1]))
-
-from eventor_client import EventorClient, iter_elements
+from google_calendar_poster.eventor_client import EventorClient, iter_elements
 
 
 def test_iter_elements_supports_json_event_lists():

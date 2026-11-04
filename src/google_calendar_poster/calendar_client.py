@@ -9,7 +9,7 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from google_auth_oauthlib.flow import InstalledAppFlow
 
-from config import (
+from .config import (
     CALENDAR_ID,
     END_DATE,
     GOOGLE_CREDENTIALS_FILE,
@@ -17,7 +17,7 @@ from config import (
     START_DATE,
     T_FORMAT,
 )
-from models import CalendarEvent
+from .models import CalendarEvent
 
 
 class CalendarClient:

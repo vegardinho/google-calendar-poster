@@ -1,4 +1,4 @@
-import config
+from google_calendar_poster import config
 
 
 def test_project_paths_are_relative_to_config_module():

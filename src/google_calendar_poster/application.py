@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from models import CalendarEvent
+from .models import CalendarEvent
 
 
 def run(

@@ -1,9 +1,10 @@
 import os
+from pathlib import Path
 
 import arrow
 
 
-PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_DIR = str(Path(__file__).resolve().parents[2])
 CONFIG_DIR = os.path.join(PROJECT_DIR, "config")
 LOG_DIR = os.path.join(PROJECT_DIR, "logs")
 STATE_DIR = os.path.join(PROJECT_DIR, "state")
