@@ -1,18 +1,18 @@
 # Google Calendar Poster
 
+## Requirements
+
+- Python 3.12 and [uv](https://docs.astral.sh/uv/).
+- A network connection to GitHub so `uv sync` can fetch the pinned
+  `python-tools` revision. You do not need a local `python-tools` checkout.
+
 ## Setup
 
-This project uses [uv](https://docs.astral.sh/uv/) for Python and dependency
-management. Install Python 3.12, then create the environment and install the
-locked dependencies:
+Create the environment and install the locked dependencies:
 
 ```sh
 uv sync
 ```
-
-The shared `python-tools` library is installed as a local path dependency from
-the neighboring `../python-tools` repository. It does not need to be
-published online.
 
 Provide the required Google API credentials as `config/credentials.json`.
 Store the email password used for error notifications in
@@ -22,7 +22,7 @@ to `primary` when absent. The first run creates `state/token.pickle` after
 authorization. Email error history and scheduler state are stored in `state/`;
 application logs are stored in `logs/`.
 `uv sync` installs the shared `python-tools` modules into this project's
-environment before running the application.
+environment from the pinned Git revision.
 
 ## Run
 

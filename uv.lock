@@ -255,7 +255,7 @@ requires-dist = [
     { name = "google-auth-oauthlib" },
     { name = "ics" },
     { name = "keyring" },
-    { name = "python-tools", directory = "../python-tools" },
+    { name = "python-tools", git = "https://github.com/vegardinho/python-tools.git?rev=de3d2e304b25fd1b47a3ecb0dd18b3ef3413eef7" },
     { name = "pyyaml" },
     { name = "requests" },
 ]
@@ -534,25 +534,11 @@ wheels = [
 [[package]]
 name = "python-tools"
 version = "0.1.0"
-source = { directory = "../python-tools" }
+source = { git = "https://github.com/vegardinho/python-tools.git?rev=de3d2e304b25fd1b47a3ecb0dd18b3ef3413eef7#de3d2e304b25fd1b47a3ecb0dd18b3ef3413eef7" }
 dependencies = [
     { name = "arrow" },
     { name = "pyyaml" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "arrow" },
-    { name = "beautifulsoup4", marker = "extra == 'scraper'" },
-    { name = "mechanicalsoup", marker = "extra == 'scraper'" },
-    { name = "pyshorteners", marker = "extra == 'scraper'" },
-    { name = "pyyaml" },
-    { name = "requests", marker = "extra == 'scraper'" },
-]
-provides-extras = ["scraper"]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest" }]
 
 [[package]]
 name = "pywin32-ctypes"

@@ -27,4 +27,4 @@ dev = [
 ]
 
 [tool.uv.sources]
-python-tools = { path = "../python-tools" }
+python-tools = { git = "https://github.com/vegardinho/python-tools.git", rev = "de3d2e304b25fd1b47a3ecb0dd18b3ef3413eef7" }
