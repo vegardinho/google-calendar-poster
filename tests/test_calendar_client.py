@@ -1,4 +1,10 @@
+import json
+from collections.abc import Callable
 from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from googleapiclient.errors import HttpError
 
 from google_calendar_poster.calendar_client import CalendarClient
 from google_calendar_poster.config import CALENDAR_ID, END_DATE, START_DATE
@@ -11,8 +17,9 @@ class FakeLogger:
     def info(self, message):
         self.messages.append(("info", message))
 
-    def warning(self, message):
-        self.messages.append(("warning", message))
+    def warning(self, message, *args):
+        """Record a warning after applying logging-style format arguments."""
+        self.messages.append(("warning", message % args if args else message))
 
 
 class FakeEvents:
@@ -28,6 +35,37 @@ class FakeEvents:
     def insert(self, **kwargs):
         self.calls.append(("insert", kwargs))
         return SimpleNamespace(execute=lambda: {})
+
+
+def make_rate_limit_error(reason="rateLimitExceeded"):
+    """Create a Google API error response with the given quota reason."""
+    content = json.dumps(
+        {
+            "error": {
+                "code": 403,
+                "message": "Rate Limit Exceeded",
+                "errors": [{"reason": reason}],
+            }
+        }
+    ).encode()
+    return HttpError(
+        SimpleNamespace(status=403, reason="Forbidden"),
+        content,
+        uri="https://calendar.googleapis.com/calendar/v3/events",
+    )
+
+
+def install_insert_execute(
+    events: FakeEvents, execute: Callable[[], Any]
+) -> None:
+    """Install an insert fake that records arguments and controls execution."""
+
+    def insert(**kwargs):
+        """Record one insert request and return its controlled executor."""
+        events.calls.append(("insert", kwargs))
+        return SimpleNamespace(execute=execute)
+
+    events.insert = insert
 
 
 def test_list_events_follows_calendar_pages():
@@ -80,3 +118,104 @@ def test_post_event_inserts_using_calendar_service():
         )
     ]
     assert logger.messages == [("info", 'Upload: "Testløp", 2026-11-01')]
+
+
+def test_post_event_retries_rate_limited_write_then_succeeds():
+    """Retry a quota-limited write with bounded exponential delays."""
+    logger = FakeLogger()
+    events = FakeEvents()
+    attempts = 0
+
+    def execute():
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise make_rate_limit_error()
+        return {}
+
+    install_insert_execute(events, execute)
+    delays = []
+    client = CalendarClient(
+        logger,
+        SimpleNamespace(events=lambda: events),
+        retries=2,
+        sleep=delays.append,
+    )
+    event = {
+        "id": "42",
+        "summary": "Testløp",
+        "start": {"date": "2026-11-01"},
+    }
+
+    client.post_event(event)
+
+    assert attempts == 2
+    assert delays == [1]
+    assert any(
+        "rate limit exceeded" in str(message).lower()
+        for _, message in logger.messages
+    )
+
+
+def test_post_event_raises_after_rate_limit_retry_limit():
+    """Surface exhausted quota retries instead of treating the write as complete."""
+    logger = FakeLogger()
+    events = FakeEvents()
+    attempts = 0
+
+    def execute():
+        nonlocal attempts
+        attempts += 1
+        raise make_rate_limit_error()
+
+    install_insert_execute(events, execute)
+    delays = []
+    client = CalendarClient(
+        logger,
+        SimpleNamespace(events=lambda: events),
+        retries=2,
+        sleep=delays.append,
+    )
+    event = {
+        "id": "42",
+        "summary": "Testløp",
+        "start": {"date": "2026-11-01"},
+    }
+
+    with pytest.raises(HttpError, match="Rate Limit Exceeded"):
+        client.post_event(event)
+
+    assert attempts == 3
+    assert delays == [1, 2]
+
+
+def test_post_event_does_not_retry_non_rate_limit_errors():
+    """Propagate unrelated permission errors without delaying or retrying."""
+    logger = FakeLogger()
+    events = FakeEvents()
+    attempts = 0
+
+    def execute():
+        nonlocal attempts
+        attempts += 1
+        raise make_rate_limit_error("forbidden")
+
+    install_insert_execute(events, execute)
+    delays = []
+    client = CalendarClient(
+        logger,
+        SimpleNamespace(events=lambda: events),
+        retries=2,
+        sleep=delays.append,
+    )
+    event = {
+        "id": "42",
+        "summary": "Testløp",
+        "start": {"date": "2026-11-01"},
+    }
+
+    with pytest.raises(HttpError):
+        client.post_event(event)
+
+    assert attempts == 1
+    assert delays == []

@@ -1,30 +1,28 @@
 import atexit
-import os
 import logging
+import os
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from .calendar_client import CalendarClient
+from .calendar_sync import synchronize
+from .config import END_DATE, EVENTOR_EVENT_QUERIES, START_DATE
+from .event_payload import make_packet, should_include_event
+from .eventor_client import EventorClient, load_api_key
 from .models import CalendarEvent
 
 
 def run(
     log: logging.Logger,
-    setup: Callable[[], Any],
-    get_events: Callable[[], Sequence[CalendarEvent]],
-    get_uploaded_events: Callable[[Any], Sequence[dict[str, object]]],
-    parse_events: Callable[
-        [Any, Sequence[CalendarEvent], Sequence[dict[str, object]], bool], None
-    ],
     dry_run: bool = False,
 ) -> None:
-    """Run the fetch, read, and synchronization stages in order."""
-    # Keep the application flow here so the CLI and tests use the same sequence.
+    """Fetch Eventor events and synchronize them with the configured Calendar."""
     log.info("LOG START")
     atexit.register(_log_end, log)
-    calendar = setup()
-    new_events = get_events()
-    uploaded_events = get_uploaded_events(calendar)
-    parse_events(calendar, new_events, uploaded_events, dry_run)
+    calendar = setup(log)
+    new_events = get_events(log)
+    uploaded_events = get_uploaded_events(log, calendar)
+    parse_events(log, calendar, new_events, uploaded_events, dry_run)
 
 
 def _log_end(log: logging.Logger) -> None:
@@ -32,9 +30,95 @@ def _log_end(log: logging.Logger) -> None:
     log.info("LOG END\n")
 
 
+def post_event(
+    log: logging.Logger,
+    service: Any,
+    event: CalendarEvent,
+    action: str = "upload",
+) -> None:
+    """Post one event through either a client or a raw Google service."""
+    _calendar_client(log, service).post_event(event, action)
+
+
+def parse_events(
+    log: logging.Logger,
+    service: Any,
+    new_events: Sequence[CalendarEvent],
+    uploaded_events: Sequence[dict[str, object]],
+    dry_run: bool = False,
+) -> None:
+    """Reconcile fetched Eventor events with events already in Calendar."""
+    synchronize(
+        _calendar_client(log, service),
+        new_events,
+        uploaded_events,
+        log,
+        dry_run,
+    )
+
+
+def setup(log: logging.Logger) -> CalendarClient:
+    """Create the authenticated Google Calendar client."""
+    return CalendarClient.connect(log)
+
+
+def get_events(log: logging.Logger) -> list[CalendarEvent]:
+    """Fetch, filter, deduplicate, and transform Eventor events."""
+    api_key = load_api_key()
+    client = EventorClient(api_key, logger=log)
+    date_params = {
+        "fromDate": START_DATE.format("YYYY-MM-DD HH:mm:ss"),
+        "toDate": END_DATE.format("YYYY-MM-DD HH:mm:ss"),
+        "includeEntryBreaks": "true",
+        "includeAttributes": "true",
+    }
+
+    events_by_id = {}
+    documents_by_event_id = {}
+    for query in EVENTOR_EVENT_QUERIES:
+        # Several queries intentionally overlap; retain the first occurrence
+        # so each Eventor event is synchronized only once.
+        params = {**date_params, **query}
+        params.pop("name", None)
+        log.info("Loading Eventor query: %s", query["name"])
+        events_response = client.get("/events", params)
+        documents = client.get_documents(params)
+        documents_by_event_id.update(documents)
+        for event_id, event in client.iter_events(events_response):
+            if not should_include_event(event, logger=log):
+                continue
+            events_by_id.setdefault(event_id, event)
+
+    # Convert only after all queries are merged, so document lookups and
+    # deduplication are completed before calendar payloads are built.
+    events = [
+        make_packet(event, documents_by_event_id.get(event_id, []))
+        for event_id, event in events_by_id.items()
+    ]
+    events.sort(key=lambda event: event["id"])
+    log.info("Loaded %d events from Eventor API", len(events))
+    return events
+
+
+def get_uploaded_events(
+    log: logging.Logger, service: Any
+) -> list[dict[str, object]]:
+    """Retrieve existing calendar events through the supported service shape."""
+    if isinstance(service, CalendarClient):
+        return service.list_events()
+    return _calendar_client(log, service).list_events()
+
+
+def _calendar_client(log: logging.Logger, service: Any) -> CalendarClient:
+    """Normalize a client or raw service into a CalendarClient instance."""
+    if isinstance(service, CalendarClient):
+        return service
+    return CalendarClient(log, service)
+
+
 def run_with_error_reporting(
     log: logging.Logger,
-    main: Callable[[], None],
+    run_application: Callable[[], None],
     email_errors: Callable[..., object],
     error_email: str,
     error_file: str,
@@ -43,7 +127,7 @@ def run_with_error_reporting(
 ) -> None:
     """Run the application and report failures or reset error history."""
     try:
-        main()
+        run_application()
     except Exception as err:
         # Report failures through the shared throttled email mechanism.
         log.exception("Run failed")

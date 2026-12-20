@@ -53,25 +53,36 @@ To inspect the changes without modifying Google Calendar:
 uv run google-calendar-poster --dry-run
 ```
 
+Normal sync updates matched events only when their generated payload differs
+from the stored Calendar event. Review the dry-run output before running
+without `--dry-run`. Updates replace matched events with the current Eventor
+payload and can overwrite manual Calendar edits.
+
 ## Code layout
 
 - `src/google_calendar_poster/config.py` contains static API, calendar,
   date-range, and logging settings.
+- `src/google_calendar_poster/dates.py` contains Eventor date parsing,
+  deadline formatting, and Google Calendar date-field formatting.
 - `src/google_calendar_poster/models.py` contains typed shapes for Eventor queries and Google Calendar
   event payloads.
 - `src/google_calendar_poster/eventor_client.py` contains Eventor HTTP access, bounded retries, response
   parsing, API-key loading, and optional document retrieval.
-- `src/google_calendar_poster/transformer.py` contains schema-aware Eventor date and field handling,
-  calendar payload creation, and duration filtering.
+- `src/google_calendar_poster/event_payload.py` contains schema-aware Eventor
+  field handling, Google Maps location links, calendar payload creation, and
+  duration filtering.
 - `src/google_calendar_poster/calendar_client.py` contains Google Calendar authentication, event listing,
-  and event create/update/delete operations.
-- `src/google_calendar_poster/sync.py` contains reconciliation between fetched Eventor events and
-  previously uploaded Calendar events.
-- `src/google_calendar_poster/application.py` contains run orchestration and the top-level error/email
-  boundary.
+  and event create/update/delete operations with bounded retries for rate limits.
+- `src/google_calendar_poster/calendar_sync.py` contains reconciliation
+  between fetched Eventor events and previously uploaded Calendar events.
+- `src/google_calendar_poster/application.py` contains Eventor fetching,
+  Calendar setup, and the complete synchronization workflow.
+- `src/google_calendar_poster/cli.py` configures logging, parses command-line
+  arguments, and invokes the application workflow.
 - Use `--dry-run` to fetch and compare events while logging intended calendar
   changes without performing them.
-- `src/google_calendar_poster/main.py` is the production application entry point.
+- `src/google_calendar_poster/__main__.py` and the `google-calendar-poster`
+  console script both invoke the CLI.
 - `tests/` contains characterization tests that protect current behavior during
   the restructuring.
 
@@ -94,16 +105,17 @@ Current coverage is split across:
 
 - `tests/test_eventor_client.py`: Eventor XML/JSON parsing, transient HTTP
   retries, and retry exhaustion.
-- `tests/test_calendar_client.py`: Google Calendar pagination and event
-  insertion.
-- `tests/test_sync.py`: event updates, deletions, uploads, cancelled events,
+- `tests/test_calendar_client.py`: Google Calendar pagination, event insertion,
+  and bounded rate-limit retries.
+- `tests/test_sync.py`: event updates (including description and location
+  changes and missing stored fields), deletions, uploads, cancelled events,
   and dry-run behavior.
 - `tests/test_application.py`: application orchestration and success/failure
   email handling.
-- `tests/test_main.py`: schema-aware date parsing, date-only and
+- `tests/test_event_workflow.py`: schema-aware date parsing, Norwegian deadline
+  formatting, plain-text links and organizer details, date-only and
   missing-field behavior, calendar payload transformation, duration-limit
-  boundaries, query configuration, and compatibility behavior of the main
-  entry point.
+  boundaries, query configuration, and application event operations.
 
 To run one test file:
 

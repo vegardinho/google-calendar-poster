@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.scripts]
-google-calendar-poster = "google_calendar_poster.main:cli"
+google-calendar-poster = "google_calendar_poster.cli:cli"
 
 [dependency-groups]
 dev = [

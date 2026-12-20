@@ -1,6 +1,8 @@
 from pathlib import Path
 
-from google_calendar_poster.application import run, run_with_error_reporting
+import pytest
+
+from google_calendar_poster import application
 
 
 class FakeLogger:
@@ -14,51 +16,72 @@ class FakeLogger:
         self.messages.append(("exception", message))
 
 
-def test_run_orchestrates_calendar_fetch_and_sync():
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_run_orchestrates_calendar_fetch_and_sync(monkeypatch, dry_run):
+    """Run the application stages in order with the configured logger."""
     calls = []
     logger = FakeLogger()
 
-    def setup():
+    def setup(log):
+        assert log is logger
         calls.append("setup")
         return "calendar"
 
-    def get_events():
+    def get_events(log):
+        assert log is logger
         calls.append("get_events")
         return ["new"]
 
-    def get_uploaded_events(calendar):
+    def get_uploaded_events(log, calendar):
+        assert log is logger
         calls.append(("get_uploaded_events", calendar))
         return ["old"]
 
-    def parse_events(calendar, new_events, uploaded_events, dry_run):
-        calls.append(("parse_events", calendar, new_events, uploaded_events, dry_run))
+    def parse_events(log, calendar, new_events, uploaded_events, dry_run):
+        """Record the final synchronization step and its run options."""
+        assert log is logger
+        calls.append(
+            (
+                "parse_events",
+                calendar,
+                new_events,
+                uploaded_events,
+                dry_run,
+            )
+        )
 
-    run(logger, setup, get_events, get_uploaded_events, parse_events)
+    monkeypatch.setattr(application, "setup", setup)
+    monkeypatch.setattr(application, "get_events", get_events)
+    monkeypatch.setattr(application, "get_uploaded_events", get_uploaded_events)
+    monkeypatch.setattr(application, "parse_events", parse_events)
+
+    application.run(logger, dry_run)
 
     assert calls == [
         "setup",
         "get_events",
         ("get_uploaded_events", "calendar"),
-        ("parse_events", "calendar", ["new"], ["old"], False),
+        ("parse_events", "calendar", ["new"], ["old"], dry_run),
     ]
     assert logger.messages == [("info", "LOG START")]
 
 
 def test_run_with_error_reporting_reports_failure_and_does_not_hide_it():
+    """Notify the configured handler when an application run fails."""
     logger = FakeLogger()
     emails = []
 
-    def main():
+    def run_application():
         raise RuntimeError("failed")
 
-    run_with_error_reporting(
+    application.run_with_error_reporting(
         logger,
-        main,
+        run_application,
         lambda *args: emails.append(args),
         "recipient@example.test",
         "errors.out",
         "info.log",
-        "main.py",
+        "cli.py",
     )
 
     assert logger.messages == [("exception", "Run failed")]
@@ -66,7 +89,7 @@ def test_run_with_error_reporting_reports_failure_and_does_not_hide_it():
     assert isinstance(emails[0][0], RuntimeError)
     assert emails[0][1:] == (
         "recipient@example.test",
-        str(Path.cwd() / "main.py"),
+        str(Path.cwd() / "cli.py"),
         "errors.out",
         logger,
         "info.log",
@@ -74,17 +97,18 @@ def test_run_with_error_reporting_reports_failure_and_does_not_hide_it():
 
 
 def test_run_with_error_reporting_resets_error_history_on_success():
+    """Clear the error history after a successful application run."""
     logger = FakeLogger()
     emails = []
 
-    run_with_error_reporting(
+    application.run_with_error_reporting(
         logger,
         lambda: None,
         lambda *args: emails.append(args),
         "recipient@example.test",
         "errors.out",
         "info.log",
-        "main.py",
+        "cli.py",
     )
 
     assert emails[0][0] is None

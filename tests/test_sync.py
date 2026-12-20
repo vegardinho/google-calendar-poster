@@ -1,4 +1,6 @@
-from google_calendar_poster.sync import synchronize
+import pytest
+
+from google_calendar_poster.calendar_sync import synchronize
 
 
 class FakeLogger:
@@ -70,6 +72,80 @@ def test_synchronize_updates_cancelled_matching_event():
     synchronize(calendar, new, uploaded, logger)
 
     assert calendar.calls == [("update", "42")]
+
+
+@pytest.mark.parametrize(
+    ("field", "old_value", "new_value"),
+    [
+        (
+            "description",
+            "Påmeldingsfrist: 2026-12-11T20:00:00Z",
+            "Påmeldingsfrist: 11. desember kl. 20:00, 2026",
+        ),
+        (
+            "location",
+            "https://www.google.com/maps/search/?api=1&query=old",
+            "https://www.google.com/maps/search/?api=1&query=new",
+        ),
+    ],
+)
+def test_synchronize_updates_when_only_generated_content_changes(
+    field, old_value, new_value
+):
+    """Update an existing event when its generated description or location changes."""
+    calendar = FakeCalendar()
+    logger = FakeLogger()
+    uploaded = [
+        {
+            "id": "42",
+            "summary": "Same event",
+            "start": {"date": "2026-11-01"},
+            field: old_value,
+            "status": "confirmed",
+        }
+    ]
+    new = [
+        {
+            "id": "42",
+            "summary": "Same event",
+            "start": {"date": "2026-11-01"},
+            field: new_value,
+        }
+    ]
+
+    synchronize(calendar, new, uploaded, logger)
+
+    assert calendar.calls == [("update", "42")]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("description", "New details"), ("location", "New map link")],
+)
+def test_synchronize_updates_when_existing_payload_field_is_missing(field, value):
+    """Update an existing event when its stored payload lacks a generated field."""
+    calendar = FakeCalendar()
+    logger = FakeLogger()
+    uploaded = [
+        {
+            "id": "matched",
+            "summary": "Same",
+            "start": {"date": "2026-11-01"},
+            "status": "confirmed",
+        }
+    ]
+    new = [
+        {
+            "id": "matched",
+            "summary": "Same",
+            "start": {"date": "2026-11-01"},
+            field: value,
+        }
+    ]
+
+    synchronize(calendar, new, uploaded, logger)
+
+    assert calendar.calls == [("update", "matched")]
 
 
 def test_synchronize_dry_run_logs_changes_without_modifying_calendar():

@@ -2,6 +2,8 @@ import os
 import pickle
 import re
 import logging
+import time
+from collections.abc import Callable
 from typing import Any
 
 from google.auth.transport.requests import Request
@@ -20,12 +22,26 @@ from .config import (
 from .models import CalendarEvent
 
 
+DEFAULT_WRITE_RETRIES = 6
+RATE_LIMIT_REASONS = frozenset({"rateLimitExceeded", "userRateLimitExceeded"})
+
+
 class CalendarClient:
     def __init__(
-        self, logger: logging.Logger, service: Any = None
+        self,
+        logger: logging.Logger,
+        service: Any = None,
+        *,
+        retries: int = DEFAULT_WRITE_RETRIES,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        """Create a Calendar client with injectable retry timing."""
+        if retries < 0:
+            raise ValueError("retries must be non-negative")
         self._logger = logger
         self._service = service
+        self._retries = retries
+        self._sleep = sleep
 
     @classmethod
     def connect(cls, logger: logging.Logger) -> "CalendarClient":
@@ -87,7 +103,7 @@ class CalendarClient:
     def post_event(
         self, event: CalendarEvent, action: str = "upload"
     ) -> None:
-        """Upload, update, or delete one event in Google Calendar."""
+        """Upload, update, or delete one event, retrying quota-limited writes."""
         start_date = re.search(r"\d{4}.\d{2}.\d{2}", str(event["start"])).group()
         self._logger.info(f'{action.capitalize()}: "{event["summary"]}", {start_date}')
 
@@ -95,17 +111,23 @@ class CalendarClient:
             # A conflict means an event with this ID already exists; updating it
             # keeps synchronization idempotent.
             if action == "upload":
-                self.service.events().insert(
-                    calendarId=CALENDAR_ID, body=event
-                ).execute()
+                self._execute_write(
+                    lambda: self.service.events().insert(
+                        calendarId=CALENDAR_ID, body=event
+                    )
+                )
             elif action == "update":
-                self.service.events().update(
-                    calendarId=CALENDAR_ID, eventId=event["id"], body=event
-                ).execute()
+                self._execute_write(
+                    lambda: self.service.events().update(
+                        calendarId=CALENDAR_ID, eventId=event["id"], body=event
+                    )
+                )
             elif action == "delete":
-                self.service.events().delete(
-                    calendarId=CALENDAR_ID, eventId=event["id"]
-                ).execute()
+                self._execute_write(
+                    lambda: self.service.events().delete(
+                        calendarId=CALENDAR_ID, eventId=event["id"]
+                    )
+                )
             else:
                 raise ValueError(
                     f"Wrong parameter value [upload|update|delete]: {action}"
@@ -117,3 +139,42 @@ class CalendarClient:
                 self.post_event(event, "update")
             else:
                 raise
+
+    def _execute_write(self, request_factory: Callable[[], Any]) -> Any:
+        """Retry a Calendar write only when Google identifies a rate limit."""
+        attempt = 0
+        while True:
+            try:
+                return request_factory().execute()
+            except HttpError as error:
+                if not self._is_rate_limit_error(error) or attempt >= self._retries:
+                    raise
+                delay = 2**attempt
+                self._logger.warning(
+                    "Google Calendar rate limit exceeded; retrying in %d seconds "
+                    "(retry %d/%d)",
+                    delay,
+                    attempt + 1,
+                    self._retries,
+                )
+                self._sleep(delay)
+                attempt += 1
+
+    @staticmethod
+    def _is_rate_limit_error(error: HttpError) -> bool:
+        """Return whether Google identifies the response as a write rate limit."""
+        if error.resp.status == 429:
+            return True
+        if error.resp.status != 403:
+            return False
+
+        details = error.error_details
+        if isinstance(details, dict):
+            details = [details]
+        if not isinstance(details, list):
+            return False
+        return any(
+            isinstance(detail, dict)
+            and detail.get("reason") in RATE_LIMIT_REASONS
+            for detail in details
+        )

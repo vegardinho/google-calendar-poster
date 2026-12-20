@@ -1,0 +1,430 @@
+import logging
+from types import SimpleNamespace
+
+import pytest
+
+from google_calendar_poster import (
+    application,
+    config,
+    dates,
+    event_payload,
+    eventor_client,
+)
+
+
+def response(xml):
+    return SimpleNamespace(content=xml.encode())
+
+
+def event_xml(event_id="42", name="Testløp", finish_date="2026-11-02"):
+    return f"""\
+<EventList xmlns="urn:eventor">
+  <Event>
+    <EventId>{event_id}</EventId>
+    <Name>{name}</Name>
+    <StartDate><Date>2026-11-01</Date><Clock>10:30:00</Clock></StartDate>
+    <FinishDate><Date>{finish_date}</Date><Clock>14:00:00</Clock></FinishDate>
+  </Event>
+</EventList>
+"""
+
+
+def test_iter_elements_reads_top_level_namespaced_events_only():
+    events = list(eventor_client.iter_elements(response(event_xml())))
+
+    assert len(events) == 1
+    event_id, event = events[0]
+    assert event_id == "42"
+    assert eventor_client.text(event, "Name") == "Testløp"
+
+
+def test_event_times_treats_schema_clock_as_local_time():
+    """Keep Eventor clock values without offsets in Norway's timezone."""
+    event = next(iter(eventor_client.iter_elements(response(event_xml()))))[1]
+
+    start, end = dates.event_times(event)
+
+    assert start.format("YYYY-MM-DDTHH:mm:ssZZ") == "2026-11-01T10:30:00+01:00"
+    assert end.format("YYYY-MM-DDTHH:mm:ssZZ") == "2026-11-02T14:00:00+01:00"
+
+
+def test_date_only_event_becomes_all_day_calendar_event():
+    event = next(
+        iter(
+            eventor_client.iter_elements(
+                response(
+                    """\
+<EventList xmlns="urn:eventor">
+  <Event>
+    <EventId>43</EventId>
+    <Name>Date-only event</Name>
+    <StartDate><Date>2026-11-01</Date></StartDate>
+    <FinishDate><Date>2026-11-02</Date></FinishDate>
+  </Event>
+</EventList>
+"""
+                )
+            )
+        )
+    )[1]
+
+    packet = event_payload.make_packet(event, [])
+
+    assert packet["start"] == {"date": "2026-11-01"}
+    assert packet["end"] == {"date": "2026-11-02"}
+
+
+def test_missing_finish_date_defaults_to_one_day_all_day_event():
+    event = next(
+        iter(
+            eventor_client.iter_elements(
+                response(
+                    """\
+<EventList xmlns="urn:eventor">
+  <Event>
+    <EventId>44</EventId>
+    <Name>Single-day event</Name>
+    <StartDate><Date>2026-11-01</Date></StartDate>
+  </Event>
+</EventList>
+"""
+                )
+            )
+        )
+    )[1]
+
+    packet = event_payload.make_packet(event, [])
+
+    assert packet["start"] == {"date": "2026-11-01"}
+    assert packet["end"] == {"date": "2026-11-02"}
+
+
+def test_missing_location_and_optional_fields_are_omitted():
+    """Omit optional Norwegian description fields when Eventor lacks them."""
+    event = next(iter(eventor_client.iter_elements(response(event_xml()))))[1]
+
+    packet = event_payload.make_packet(event, [])
+
+    assert "location" not in packet
+    assert "Arrangør:" not in packet["description"]
+    assert "Påmeldingsfrist:" not in packet["description"]
+
+
+def test_wgs84_location_is_a_rounded_google_maps_url():
+    """Convert Eventor longitude/latitude to a meter-precision Maps URL."""
+    event = next(
+        iter(
+            eventor_client.iter_elements(
+                response(
+                    """\
+<EventList xmlns="urn:eventor">
+  <Event>
+    <EventId>48</EventId>
+    <Name>Map location</Name>
+    <StartDate><Date>2026-12-13</Date></StartDate>
+    <EventCenterPosition
+      x="10.3468324596541"
+      y="62.5782399894082"
+      unit="WGS-84"/>
+  </Event>
+</EventList>
+"""
+                )
+            )
+        )
+    )[1]
+
+    packet = event_payload.make_packet(event, [])
+
+    assert packet["location"] == (
+        "https://www.google.com/maps/search/?api=1&query=62.57824%2C10.34683"
+    )
+
+
+@pytest.mark.parametrize(
+    ("position_attributes", "expected_location"),
+    (
+        (
+            'x="10.3468324596541" y="62.5782399894082" unit="UTM"',
+            "10.3468324596541, 62.5782399894082, UTM",
+        ),
+        (
+            'x="10.3468324596541" y="62.5782399894082"',
+            "10.3468324596541, 62.5782399894082",
+        ),
+    ),
+)
+def test_non_wgs84_location_keeps_coordinate_text(
+    position_attributes, expected_location
+):
+    """Avoid interpreting unknown coordinate units as latitude/longitude."""
+    event = next(
+        iter(
+            eventor_client.iter_elements(
+                response(
+                    f"""\
+<EventList xmlns="urn:eventor">
+  <Event>
+    <EventId>49</EventId>
+    <Name>Other coordinate unit</Name>
+    <StartDate><Date>2026-12-13</Date></StartDate>
+    <EventCenterPosition {position_attributes}/>
+  </Event>
+</EventList>
+"""
+                )
+            )
+        )
+    )[1]
+
+    packet = event_payload.make_packet(event, [])
+
+    assert packet["location"] == expected_location
+
+
+def test_missing_start_date_fails_clearly():
+    """Report the event ID when date conversion lacks a start time."""
+    event = next(
+        iter(
+            eventor_client.iter_elements(
+                response(
+                    """\
+<EventList xmlns="urn:eventor">
+  <Event><EventId>45</EventId><Name>Invalid event</Name></Event>
+</EventList>
+"""
+                )
+            )
+        )
+    )[1]
+
+    with pytest.raises(ValueError, match="45.*missing a start time"):
+        dates.event_times(event)
+
+
+def test_make_packet_contains_eventor_source_and_calendar_times():
+    event = next(iter(eventor_client.iter_elements(response(event_xml()))))[1]
+
+    packet = event_payload.make_packet(
+        event, [("Entry form", "https://example.test/entry")]
+    )
+
+    assert packet["id"] == "42"
+    assert packet["summary"] == "Testløp"
+    assert packet["source"]["url"].endswith("/42")
+    assert packet["start"]["dateTime"].startswith("2026-11-01T10:30:00+01:00")
+    assert packet["end"]["dateTime"].startswith("2026-11-02T14:00:00+01:00")
+    assert "https://example.test/entry" in packet["description"]
+
+
+def test_make_packet_formats_norwegian_deadline_and_keeps_links_as_text():
+    """Use the earliest period's readable end date and retain visible URLs."""
+    event = next(
+        iter(
+            eventor_client.iter_elements(
+                response(
+                    """\
+<EventList xmlns="urn:eventor">
+  <Event>
+    <EventId>46</EventId>
+    <Name>Testløp</Name>
+    <StartDate><Date>2026-12-13</Date></StartDate>
+    <FinishDate><Date>2026-12-14</Date></FinishDate>
+    <Organiser><Name>Skien OK</Name></Organiser>
+    <EventStatus><Name>Confirmed</Name></EventStatus>
+    <ContactData><Address street="Testveien"/></ContactData>
+    <EntryBreak>
+      <ValidFromDate><Date>2026-12-14</Date></ValidFromDate>
+      <ValidToDate><Date>2026-12-15</Date><Clock>20:00:00</Clock></ValidToDate>
+    </EntryBreak>
+    <EntryBreak>
+      <ValidFromDate><Date>2026-11-01</Date></ValidFromDate>
+      <ValidToDate><Date>2026-12-13</Date><Clock>20:00:00</Clock></ValidToDate>
+    </EntryBreak>
+  </Event>
+</EventList>
+"""
+                )
+            )
+        )
+    )[1]
+
+    packet = event_payload.make_packet(
+        event, [("Påmelding", "https://example.test/entry")]
+    )
+
+    assert packet["description"] == (
+        "Arrangør: Skien OK\n\n"
+        "Påmeldingsfrist: 13. desember kl. 20:00, 2026\n\n"
+        "Arrangementslenke: https://eventor.orientering.no/Events/Show/46\n\n"
+        "Påmelding: https://example.test/entry"
+    )
+    assert "<a" not in packet["description"]
+    assert "Confirmed" not in packet["description"]
+    assert "Testveien" not in packet["description"]
+
+
+def test_entry_deadline_chooses_earliest_time_on_same_day():
+    """Compare the clock times when entry periods end on the same date."""
+    event = next(
+        iter(
+            eventor_client.iter_elements(
+                response(
+                    """\
+<EventList xmlns="urn:eventor">
+  <Event>
+    <EventId>50</EventId>
+    <Name>Same-day deadlines</Name>
+    <EntryBreak>
+      <ValidToDate><Date>2026-12-13</Date><Clock>20:00:00</Clock></ValidToDate>
+    </EntryBreak>
+    <EntryBreak>
+      <ValidToDate><Date>2026-12-13</Date><Clock>16:00:00</Clock></ValidToDate>
+    </EntryBreak>
+  </Event>
+</EventList>
+"""
+                )
+            )
+        )
+    )[1]
+
+    assert dates.entry_deadline(event) == "2026-12-13T16:00:00"
+
+
+def test_date_only_deadline_is_formatted_without_clock():
+    """Format date-only deadlines without adding a midnight clock value."""
+    event = next(
+        iter(
+            eventor_client.iter_elements(
+                response(
+                    """\
+<EventList xmlns="urn:eventor">
+  <Event>
+    <EventId>47</EventId>
+    <Name>Date-only deadline</Name>
+    <StartDate><Date>2026-12-13</Date></StartDate>
+    <EntryBreak><ValidToDate><Date>2026-12-13</Date></ValidToDate></EntryBreak>
+  </Event>
+</EventList>
+"""
+                )
+            )
+        )
+    )[1]
+
+    packet = event_payload.make_packet(event, [])
+
+    assert "Påmeldingsfrist: 13. desember, 2026" in packet["description"]
+
+
+@pytest.mark.parametrize(
+    ("finish_date", "is_too_long"),
+    (("2026-11-08", False), ("2026-11-09", True)),
+)
+def test_duration_limit_boundary(finish_date, is_too_long):
+    """Use normalized event dates when checking duration limits."""
+    event = next(
+        iter(
+            eventor_client.iter_elements(
+                response(event_xml(finish_date=finish_date))
+            )
+        )
+    )[1]
+    start, end = dates.event_times(event)
+
+    assert ((end - start).days > config.MAX_EVENT_DURATION_DAYS) is is_too_long
+
+
+def test_query_configuration_covers_requested_event_sources():
+    assert config.EVENTOR_EVENT_QUERIES == (
+        {
+            "name": "Championship, national, and international events",
+            "classificationIds": "1,2,6",
+        },
+        {
+            "name": "Regional events in Buskerud and Vestfold og Telemark",
+            "classificationIds": "3",
+            "organisationIds": "5,19",
+        },
+        {
+            "name": "Local events in Vestfold og Telemark",
+            "classificationIds": "4",
+            "organisationIds": "19",
+        },
+        {
+            "name": "Skien OK club events",
+            "classificationIds": "5",
+            "organisationIds": "312",
+        },
+    )
+
+
+def test_parse_events_updates_matching_event_and_uploads_new_event():
+    """Update matching events and delete stale events through the workflow."""
+    calls = []
+
+    class Events:
+        def insert(self, **kwargs):
+            calls.append(("upload", kwargs))
+            return self
+
+        def update(self, **kwargs):
+            calls.append(("update", kwargs))
+            return self
+
+        def delete(self, **kwargs):
+            calls.append(("delete", kwargs))
+            return self
+
+        def execute(self):
+            return {}
+
+    service = SimpleNamespace(events=lambda: Events())
+    existing = {
+        "id": "42",
+        "summary": "Old name",
+        "start": {"date": "2026-11-01"},
+        "status": "confirmed",
+    }
+    new = {
+        "id": "42",
+        "summary": "New name",
+        "start": {"date": "2026-11-01"},
+        "end": {"date": "2026-11-02"},
+        "description": "",
+    }
+    uploaded = {
+        "id": "99",
+        "summary": "Removed",
+        "start": {"date": "2026-11-03"},
+        "status": "confirmed",
+    }
+
+    application.parse_events(
+        logging.getLogger("test-event-workflow"),
+        service,
+        [new],
+        [existing, uploaded],
+    )
+
+    assert [call[0] for call in calls] == ["update", "delete"]
+
+
+def test_post_event_propagates_calendar_failures_without_email_side_effect():
+    """Propagate Calendar failures when posting through the application."""
+    class FailingEvents:
+        def insert(self, **kwargs):
+            raise RuntimeError("calendar unavailable")
+
+    service = SimpleNamespace(events=lambda: FailingEvents())
+    event = {
+        "id": "42",
+        "summary": "Testløp",
+        "start": {"date": "2026-11-01"},
+    }
+
+    with pytest.raises(RuntimeError, match="calendar unavailable"):
+        application.post_event(
+            logging.getLogger("test-event-workflow"), service, event
+        )

@@ -12,7 +12,7 @@ def synchronize(
     logger: logging.Logger,
     dry_run: bool = False,
 ) -> None:
-    """Update changed events, remove stale ones, and upload new events."""
+    """Reconcile events, updating matches whose payload has changed."""
     logger.info("Parsing events")
     ignore_events = []
     for new_event in new_events:
@@ -26,22 +26,16 @@ def synchronize(
                     )
                 )
                 for field in new_event:
-                    try:
-                        if (
-                            new_event[field] != uploaded_event[field]
-                            or uploaded_event["status"] == "cancelled"
-                        ):
-                            logger.debug(
-                                'Event "{}" has changed!'.format(new_event["summary"])
-                            )
-                            _post_event(
-                                calendar, new_event, "update", logger, dry_run
-                            )
-                            break
-                    except KeyError as err:
-                        logger.warning(
-                            f"Tag does not exist: {err} ({new_event['summary']}"
+                    if (
+                        field not in uploaded_event
+                        or new_event[field] != uploaded_event[field]
+                        or uploaded_event.get("status") == "cancelled"
+                    ):
+                        logger.debug(
+                            'Event "{}" has changed!'.format(new_event["summary"])
                         )
+                        _post_event(calendar, new_event, "update", logger, dry_run)
+                        break
                 ignore_events.extend((uploaded_event, new_event))
                 break
 
