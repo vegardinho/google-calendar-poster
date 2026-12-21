@@ -64,3 +64,43 @@ def test_get_raises_after_retry_limit():
 
     with pytest.raises(requests.Timeout):
         client.get("/events", {})
+
+
+def test_get_organization_names_uses_bulk_endpoint_and_filters_ids():
+    """Resolve requested organization IDs without exposing unrelated names."""
+    calls = []
+
+    class Session:
+        def get(self, url, **kwargs):
+            """Record the request and return a minimal organization response."""
+            calls.append((url, kwargs))
+            response = requests.Response()
+            response.status_code = 200
+            response._content = b"""\
+<OrganisationList>
+  <Organisation><OrganisationId>26</OrganisationId><Name>Asker Skiklubb</Name></Organisation>
+  <Organisation><OrganisationId>201</OrganisationId><Name>Lierbygda OL</Name></Organisation>
+  <Organisation><OrganisationId>999</OrganisationId><Name>Unused Club</Name></Organisation>
+</OrganisationList>
+"""
+            return response
+
+    client = EventorClient("key", session=Session())
+
+    names = client.get_organization_names({"26", "201"})
+
+    assert names == {"26": "Asker Skiklubb", "201": "Lierbygda OL"}
+    assert len(calls) == 1
+    assert calls[0][0].endswith("/organisations")
+
+
+def test_get_organization_names_skips_request_for_empty_ids():
+    """Avoid fetching the bulk organization index when no IDs are referenced."""
+    class Session:
+        def get(self, *args, **kwargs):
+            """Fail if the empty-ID case unexpectedly requests the API."""
+            raise AssertionError(f"Unexpected request: {args!r} {kwargs!r}")
+
+    client = EventorClient("key", session=Session())
+
+    assert client.get_organization_names(set()) == {}

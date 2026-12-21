@@ -71,48 +71,6 @@ def get_time_format(start: Arrow | None, end: Arrow | None) -> list[dict[str, st
     ]
 
 
-def entry_deadline(event: Any) -> str:
-    """Return the earliest end date/time among entry validity periods."""
-    if isinstance(event, dict):
-        return ""
-
-    earliest: tuple[Arrow, str] | None = None
-    for period in event.iter():
-        if local_name(period.tag) != "EntryBreak":
-            continue
-        value = event_date(period, "ValidToDate")
-        parsed = parse_event_time(value)
-        if parsed is not None and (earliest is None or parsed < earliest[0]):
-            earliest = parsed, value
-    return earliest[1] if earliest is not None else ""
-
-
-def format_deadline(value: str) -> str:
-    """Format an Eventor deadline using Norwegian day and month names."""
-    parsed = parse_event_time(value)
-    if parsed is None:
-        return ""
-
-    months = (
-        "januar",
-        "februar",
-        "mars",
-        "april",
-        "mai",
-        "juni",
-        "juli",
-        "august",
-        "september",
-        "oktober",
-        "november",
-        "desember",
-    )
-    formatted = f"{parsed.day}. {months[parsed.month - 1]}"
-    if "T" in value:
-        formatted += f" kl. {parsed.format('HH:mm')}"
-    return f"{formatted}, {parsed.year}"
-
-
 def _first_descendant(element: Any, name: str) -> ET.Element | None:
     """Find the first XML descendant matching a namespace-independent name."""
     if isinstance(element, dict):

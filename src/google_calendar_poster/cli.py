@@ -54,6 +54,7 @@ def cli() -> None:
         EMAIL_ERR_FILE,
         INFO_LOG_FILE,
         __file__,
+        dry_run=args.dry_run,
     )
 
 

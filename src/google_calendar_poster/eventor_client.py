@@ -2,7 +2,7 @@ import logging
 import os
 import time
 import xml.etree.ElementTree as ET
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from typing import Any
 
 import requests
@@ -106,6 +106,24 @@ class EventorClient:
                     (text(document, "Name") or "Eventor document", url)
                 )
         return documents
+
+    def get_organization_names(
+        self, organization_ids: Collection[str]
+    ) -> dict[str, str]:
+        """Fetch organization names for the requested IDs from Eventor."""
+        if not organization_ids:
+            return {}
+
+        response = self.get("/organisations", {})
+        root = ET.fromstring(response.content)
+        requested_ids = set(organization_ids)
+        return {
+            text(organization, "OrganisationId"): text(organization, "Name")
+            for organization in root.iter()
+            if local_name(organization.tag) == "Organisation"
+            and text(organization, "OrganisationId") in requested_ids
+            and text(organization, "Name")
+        }
 
     def iter_events(
         self, response: requests.Response

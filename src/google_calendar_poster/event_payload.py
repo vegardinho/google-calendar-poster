@@ -1,7 +1,7 @@
 import logging
 import xml.etree.ElementTree as ET
 from datetime import timedelta
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 from . import dates
@@ -10,29 +10,33 @@ from .eventor_client import local_name, text
 from .models import CalendarEvent
 
 
-def make_packet(event: Any, documents: list[tuple[str, str]]) -> CalendarEvent:
-    """Convert Eventor data into a Google Calendar payload with plain-text details."""
+# The Norwegian Eventor API represents cancelled and moved events with IDs.
+EVENT_STATUS_PREFIXES = {"10": "[AVLYST]", "13": "[FLYTTET]"}
+
+
+def make_packet(
+    event: Any,
+    documents: list[tuple[str, str]],
+    organizations_by_id: Mapping[str, str] | None = None,
+) -> CalendarEvent:
+    """Create a Calendar payload with plain-text details and status-aware titles."""
     # Build the Google Calendar payload from Eventor fields while leaving
     # optional values out when Eventor did not provide them.
     event_id = first_text(event, "EventId", "Id")
     name = first_text(event, "Name") or f"Event {event_id}"
+    status_prefix = EVENT_STATUS_PREFIXES.get(first_text(event, "EventStatusId"))
+    summary = f"{status_prefix} {name}" if status_prefix else name
     start, end = dates.event_times(event)
     event_url = EVENTOR_EVENT_URL.format(event_id)
     description_parts = []
-    deadline_date = dates.entry_deadline(event)
-    deadline = dates.format_deadline(deadline_date) if deadline_date else ""
-
-    for label, value in (
-        ("Arrangør", nested_name(event, "Organiser")),
-        ("Påmeldingsfrist", deadline),
-    ):
-        if value:
-            description_parts.append(f"{label}: {value}")
+    organizer = organizer_names(event, organizations_by_id or {})
+    if organizer:
+        description_parts.append(f"Arrangør: {organizer}")
     description_parts.append(f"Arrangementslenke: {event_url}")
     description_parts.extend(f"{name}: {url}" for name, url in documents)
 
     packet: CalendarEvent = {
-        "summary": name,
+        "summary": summary,
         "source": {"title": "Eventor-arrangement", "url": event_url},
         "id": str(event_id),
         "description": "\n\n".join(description_parts),
@@ -80,13 +84,84 @@ def first_text(element: Any, *names: str) -> str:
     return ""
 
 
-def nested_name(event: Any, name: str) -> str:
-    """Extract a nested Eventor object's display name."""
+def organizer_ids(event: Any) -> list[str]:
+    """Collect unique organizer IDs from an Eventor event."""
     if isinstance(event, dict):
-        value = event.get(name, {})
-        return str(value.get("Name", "")) if isinstance(value, dict) else ""
-    node = next(iter(descendants(event, name)), None)
-    return text(node, "Name") if node is not None else ""
+        organizer = event.get("Organiser", {})
+        organizers = organizer if isinstance(organizer, list) else [organizer]
+        ids = []
+        for item in organizers:
+            if isinstance(item, dict):
+                value = item.get("OrganisationId", "")
+                if value:
+                    ids.append(str(value))
+                nested = item.get("Organisation", [])
+                for organization in nested if isinstance(nested, list) else [nested]:
+                    if isinstance(organization, dict) and organization.get(
+                        "OrganisationId"
+                    ):
+                        ids.append(str(organization["OrganisationId"]))
+        return list(dict.fromkeys(ids))
+
+    ids = []
+    for organizer in descendants(event, "Organiser"):
+        for child in organizer:
+            if local_name(child.tag) == "OrganisationId" and child.text:
+                ids.append(child.text.strip())
+            elif local_name(child.tag) == "Organisation":
+                value = text(child, "OrganisationId")
+                if value:
+                    ids.append(value)
+    return list(dict.fromkeys(ids))
+
+
+def organizer_names(
+    event: Any, organizations_by_id: Mapping[str, str]
+) -> str:
+    """Resolve organizer names and join multiple names with Norwegian “og”."""
+    names = []
+    if isinstance(event, dict):
+        organizer = event.get("Organiser", {})
+        organizers = organizer if isinstance(organizer, list) else [organizer]
+        for item in organizers:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("Name")
+            if name:
+                names.append(str(name))
+            nested = item.get("Organisation", [])
+            for organization in nested if isinstance(nested, list) else [nested]:
+                if isinstance(organization, dict) and organization.get("Name"):
+                    names.append(str(organization["Name"]))
+    else:
+        for organizer in descendants(event, "Organiser"):
+            for child in organizer:
+                child_name = local_name(child.tag)
+                if child_name == "Name" and child.text:
+                    names.append(child.text.strip())
+                elif child_name == "Organisation":
+                    direct_name = next(
+                        (
+                            nested.text.strip()
+                            for nested in child
+                            if local_name(nested.tag) == "Name"
+                            and nested.text
+                            and nested.text.strip()
+                        ),
+                        "",
+                    )
+                    if direct_name:
+                        names.append(direct_name)
+
+    names.extend(
+        organizations_by_id[organization_id]
+        for organization_id in organizer_ids(event)
+        if organization_id in organizations_by_id
+    )
+    unique_names = list(dict.fromkeys(names))
+    if len(unique_names) < 3:
+        return " og ".join(unique_names)
+    return f"{', '.join(unique_names[:-1])} og {unique_names[-1]}"
 
 
 def contact_details(event: Any) -> str:

@@ -7,7 +7,7 @@ from typing import Any
 from .calendar_client import CalendarClient
 from .calendar_sync import synchronize
 from .config import END_DATE, EVENTOR_EVENT_QUERIES, START_DATE
-from .event_payload import make_packet, should_include_event
+from .event_payload import make_packet, organizer_ids, should_include_event
 from .eventor_client import EventorClient, load_api_key
 from .models import CalendarEvent
 
@@ -91,8 +91,18 @@ def get_events(log: logging.Logger) -> list[CalendarEvent]:
 
     # Convert only after all queries are merged, so document lookups and
     # deduplication are completed before calendar payloads are built.
+    organization_ids = {
+        organization_id
+        for event in events_by_id.values()
+        for organization_id in organizer_ids(event)
+    }
+    organizations_by_id = client.get_organization_names(organization_ids)
     events = [
-        make_packet(event, documents_by_event_id.get(event_id, []))
+        make_packet(
+            event,
+            documents_by_event_id.get(event_id, []),
+            organizations_by_id,
+        )
         for event_id, event in events_by_id.items()
     ]
     events.sort(key=lambda event: event["id"])
@@ -124,13 +134,17 @@ def run_with_error_reporting(
     error_file: str,
     info_log_file: str,
     script_path: str,
+    *,
+    dry_run: bool = False,
 ) -> None:
-    """Run the application and report failures or reset error history."""
+    """Run the application without emailing or changing history in dry-run mode."""
     try:
         run_application()
     except Exception as err:
-        # Report failures through the shared throttled email mechanism.
         log.exception("Run failed")
+        if dry_run:
+            raise
+        # Report normal-run failures through the shared throttled email mechanism.
         email_errors(
             err,
             error_email,
@@ -140,12 +154,13 @@ def run_with_error_reporting(
             info_log_file,
         )
     else:
-        # A successful run clears any pending error history.
-        email_errors(
-            None,
-            error_email,
-            os.path.abspath(script_path),
-            error_file,
-            log,
-            info_log_file,
-        )
+        if not dry_run:
+            # A successful run clears any pending error history.
+            email_errors(
+                None,
+                error_email,
+                os.path.abspath(script_path),
+                error_file,
+                log,
+                info_log_file,
+            )

@@ -112,3 +112,46 @@ def test_run_with_error_reporting_resets_error_history_on_success():
     )
 
     assert emails[0][0] is None
+
+
+def test_run_with_error_reporting_leaves_history_unchanged_for_dry_run():
+    """Do not send email or reset error history after a successful dry-run."""
+    logger = FakeLogger()
+    emails = []
+
+    application.run_with_error_reporting(
+        logger,
+        lambda: None,
+        lambda *args: emails.append(args),
+        "recipient@example.test",
+        "errors.out",
+        "info.log",
+        "cli.py",
+        dry_run=True,
+    )
+
+    assert emails == []
+
+
+def test_run_with_error_reporting_surfaces_dry_run_failure_without_email():
+    """Log and propagate dry-run failures without changing error history."""
+    logger = FakeLogger()
+    emails = []
+
+    def run_application():
+        raise RuntimeError("dry-run failed")
+
+    with pytest.raises(RuntimeError, match="dry-run failed"):
+        application.run_with_error_reporting(
+            logger,
+            run_application,
+            lambda *args: emails.append(args),
+            "recipient@example.test",
+            "errors.out",
+            "info.log",
+            "cli.py",
+            dry_run=True,
+        )
+
+    assert logger.messages == [("exception", "Run failed")]
+    assert emails == []

@@ -217,8 +217,48 @@ def test_make_packet_contains_eventor_source_and_calendar_times():
     assert "https://example.test/entry" in packet["description"]
 
 
-def test_make_packet_formats_norwegian_deadline_and_keeps_links_as_text():
-    """Use the earliest period's readable end date and retain visible URLs."""
+@pytest.mark.parametrize(
+    ("status_id", "expected_summary"),
+    (
+        ("10", "[AVLYST] Testløp"),
+        ("13", "[FLYTTET] Testløp"),
+        ("5", "Testløp"),
+        ("", "Testløp"),
+    ),
+)
+def test_make_packet_prefixes_titles_for_cancelled_and_moved_events(
+    status_id, expected_summary
+):
+    """Prefix cancelled/moved titles and leave other statuses unchanged."""
+    status_element = (
+        f"<EventStatusId>{status_id}</EventStatusId>" if status_id else ""
+    )
+    event = next(
+        iter(
+            eventor_client.iter_elements(
+                response(
+                    f"""\
+<EventList xmlns="urn:eventor">
+  <Event>
+    <EventId>52</EventId>
+    <Name>Testløp</Name>
+    {status_element}
+    <StartDate><Date>2026-11-01</Date></StartDate>
+  </Event>
+</EventList>
+"""
+                )
+            )
+        )
+    )[1]
+
+    packet = event_payload.make_packet(event, [])
+
+    assert packet["summary"] == expected_summary
+
+
+def test_make_packet_omits_deadline_and_keeps_organizer_and_links():
+    """Omit entry deadlines while retaining organizer names and plain links."""
     event = next(
         iter(
             eventor_client.iter_elements(
@@ -255,7 +295,6 @@ def test_make_packet_formats_norwegian_deadline_and_keeps_links_as_text():
 
     assert packet["description"] == (
         "Arrangør: Skien OK\n\n"
-        "Påmeldingsfrist: 13. desember kl. 20:00, 2026\n\n"
         "Arrangementslenke: https://eventor.orientering.no/Events/Show/46\n\n"
         "Påmelding: https://example.test/entry"
     )
@@ -264,36 +303,8 @@ def test_make_packet_formats_norwegian_deadline_and_keeps_links_as_text():
     assert "Testveien" not in packet["description"]
 
 
-def test_entry_deadline_chooses_earliest_time_on_same_day():
-    """Compare the clock times when entry periods end on the same date."""
-    event = next(
-        iter(
-            eventor_client.iter_elements(
-                response(
-                    """\
-<EventList xmlns="urn:eventor">
-  <Event>
-    <EventId>50</EventId>
-    <Name>Same-day deadlines</Name>
-    <EntryBreak>
-      <ValidToDate><Date>2026-12-13</Date><Clock>20:00:00</Clock></ValidToDate>
-    </EntryBreak>
-    <EntryBreak>
-      <ValidToDate><Date>2026-12-13</Date><Clock>16:00:00</Clock></ValidToDate>
-    </EntryBreak>
-  </Event>
-</EventList>
-"""
-                )
-            )
-        )
-    )[1]
-
-    assert dates.entry_deadline(event) == "2026-12-13T16:00:00"
-
-
-def test_date_only_deadline_is_formatted_without_clock():
-    """Format date-only deadlines without adding a midnight clock value."""
+def test_make_packet_never_includes_entry_break_dates():
+    """Do not place any entry-period dates in a calendar description."""
     event = next(
         iter(
             eventor_client.iter_elements(
@@ -315,7 +326,84 @@ def test_date_only_deadline_is_formatted_without_clock():
 
     packet = event_payload.make_packet(event, [])
 
-    assert "Påmeldingsfrist: 13. desember, 2026" in packet["description"]
+    assert "Påmeldingsfrist:" not in packet["description"]
+    assert "2026-12-13" not in packet["description"]
+
+
+def test_organizer_ids_are_resolved_and_joined_in_norwegian_order():
+    """Resolve multiple list-response organizer IDs as a Norwegian name list."""
+    event = next(
+        iter(
+            eventor_client.iter_elements(
+                response(
+                    """\
+<EventList xmlns="urn:eventor">
+  <Event>
+    <EventId>24470</EventId>
+    <Name>Multi-organizer event</Name>
+    <StartDate><Date>2026-11-01</Date></StartDate>
+    <Organiser>
+      <OrganisationId>26</OrganisationId>
+      <OrganisationId>201</OrganisationId>
+      <OrganisationId>328</OrganisationId>
+    </Organiser>
+  </Event>
+</EventList>
+"""
+                )
+            )
+        )
+    )[1]
+
+    packet = event_payload.make_packet(
+        event,
+        [],
+        {"26": "Asker Skiklubb", "201": "Lierbygda OL", "328": "Stokke IL"},
+    )
+
+    assert packet["description"].startswith(
+        "Arrangør: Asker Skiklubb, Lierbygda OL og Stokke IL\n\n"
+    )
+    assert "Påmeldingsfrist:" not in packet["description"]
+
+
+def test_organizer_names_are_extracted_from_full_event_response():
+    """Extract direct nested organization names without country names."""
+    event = next(
+        iter(
+            eventor_client.iter_elements(
+                response(
+                    """\
+<EventList xmlns="urn:eventor">
+  <Event>
+    <EventId>51</EventId>
+    <Name>Detailed event</Name>
+    <StartDate><Date>2026-11-01</Date></StartDate>
+    <Organiser>
+      <Organisation>
+        <OrganisationId>201</OrganisationId>
+        <Name>Lierbygda OL</Name>
+        <Country><Name>Norge</Name></Country>
+      </Organisation>
+      <Organisation>
+        <OrganisationId>26</OrganisationId>
+        <Name>Asker Skiklubb</Name>
+        <Country><Name>Norge</Name></Country>
+      </Organisation>
+    </Organiser>
+  </Event>
+</EventList>
+"""
+                )
+            )
+        )
+    )[1]
+
+    packet = event_payload.make_packet(event, [])
+
+    assert packet["description"].startswith(
+        "Arrangør: Lierbygda OL og Asker Skiklubb\n\n"
+    )
 
 
 @pytest.mark.parametrize(
