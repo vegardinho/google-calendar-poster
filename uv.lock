@@ -255,7 +255,7 @@ requires-dist = [
     { name = "google-auth-oauthlib" },
     { name = "ics" },
     { name = "keyring" },
-    { name = "python-tools", git = "https://github.com/vegardinho/python-tools.git?rev=de3d2e304b25fd1b47a3ecb0dd18b3ef3413eef7" },
+    { name = "python-tools", git = "https://github.com/vegardinho/python-tools.git?rev=f7e3a4306c9f1cdd33be1cdec658616bdf613bac" },
     { name = "pyyaml" },
     { name = "requests" },
 ]
@@ -534,7 +534,7 @@ wheels = [
 [[package]]
 name = "python-tools"
 version = "0.1.0"
-source = { git = "https://github.com/vegardinho/python-tools.git?rev=de3d2e304b25fd1b47a3ecb0dd18b3ef3413eef7#de3d2e304b25fd1b47a3ecb0dd18b3ef3413eef7" }
+source = { git = "https://github.com/vegardinho/python-tools.git?rev=f7e3a4306c9f1cdd33be1cdec658616bdf613bac#f7e3a4306c9f1cdd33be1cdec658616bdf613bac" }
 dependencies = [
     { name = "arrow" },
     { name = "pyyaml" },
