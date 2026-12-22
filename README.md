@@ -8,21 +8,32 @@
 
 ## Setup
 
-Create the environment and install the locked dependencies:
+Complete these steps before running the project:
 
-```sh
-uv sync
-```
+1. **Install the dependencies.** From the project directory, run:
 
-Provide the required Google API credentials as `config/credentials.json`.
-Store the email password used for error notifications in
-`config/.email_pwd`.
-Set `CALENDAR_ID` in `config/.env` to select the target calendar; it defaults
-to `primary` when absent. The first run creates `state/token.pickle` after
-authorization. Email error history and scheduler state are stored in `state/`;
-application logs are stored in `logs/`.
-`uv sync` installs the shared `python-tools` modules into this project's
-environment from the pinned Git revision.
+   ```sh
+   uv sync
+   ```
+
+   This also fetches the pinned `python-tools` revision into the project
+   environment.
+
+2. **Add Google API credentials.** Create `config/` if it does not exist, then
+   save the Google OAuth credentials as `config/credentials.json`.
+
+3. **Configure the error-email password.** Store the password in
+   `config/.email_pwd` so the application can send error notifications.
+
+4. **Choose a calendar (optional).** To use a calendar other than your primary
+   one, set `CALENDAR_ID` in `config/.env`. If the setting is absent, the
+   project uses `primary`.
+
+5. **Authorize Google Calendar.** On the first run, follow the authorization
+   prompt. The project saves the resulting token as `state/token.pickle`.
+
+Email error history and scheduler state are stored in `state/`; application
+logs are stored in `logs/`.
 
 ## Run
 
