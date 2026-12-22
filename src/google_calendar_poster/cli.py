@@ -26,7 +26,7 @@ def retrieve_logger() -> logging.Logger:
     rotation_options = {
         "rollover_interval": 7,
         "rollover_type": "D",
-        "max_log_megabytes": 10,
+        "max_log_megabytes": 8,
         "max_log_files": 3,
     }
     log_obj.add_handler(

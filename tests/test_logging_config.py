@@ -55,7 +55,7 @@ def test_retrieve_logger_bounds_file_handlers_but_not_console(
         }
         assert all(handler.when == "D" for handler in file_handlers)
         assert all(handler.interval == 604_800 for handler in file_handlers)
-        assert all(handler.maxBytes == 10 * 1024 * 1024 for handler in file_handlers)
+        assert all(handler.maxBytes == 8 * 1024 * 1024 for handler in file_handlers)
         assert all(handler.backupCount == 3 for handler in file_handlers)
 
         assert len(console_handlers) == 1
