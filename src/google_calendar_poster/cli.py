@@ -23,29 +23,26 @@ def retrieve_logger() -> logging.Logger:
     """Configure and return the application's console and file logger."""
     log_obj = MyLogger(logger_name="google_calendar_poster")
     log_obj.add_handler(level="INFO")
+    rotation_options = {
+        "rollover_interval": 7,
+        "rollover_type": "D",
+        "max_log_megabytes": 10,
+        "max_log_files": 3,
+    }
     log_obj.add_handler(
         level="DEBUG",
         filename=DEBUG_LOG_FILE,
-        rollover_interval=7,
-        rollover_type="D",
-        max_log_megabytes=10,
-        max_log_files=3,
+        **rotation_options,
     )
     log_obj.add_handler(
         level="INFO",
         filename=INFO_LOG_FILE,
-        rollover_interval=7,
-        rollover_type="D",
-        max_log_megabytes=10,
-        max_log_files=3,
+        **rotation_options,
     )
     log_obj.add_handler(
         level="ERROR",
         filename=ERR_LOG_FILE,
-        rollover_interval=7,
-        rollover_type="D",
-        max_log_megabytes=10,
-        max_log_files=3,
+        **rotation_options,
     )
     return log_obj.retrieve_logger()
 

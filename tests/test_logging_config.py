@@ -5,6 +5,12 @@ from logging.handlers import TimedRotatingFileHandler
 from google_calendar_poster import config
 
 
+def _close_handlers(logger):
+    for handler in list(logger.handlers):
+        logger.removeHandler(handler)
+        handler.close()
+
+
 def test_retrieve_logger_bounds_file_handlers_but_not_console(
     tmp_path, monkeypatch
 ):
@@ -26,9 +32,7 @@ def test_retrieve_logger_bounds_file_handlers_but_not_console(
         for name, path in log_paths.items():
             monkeypatch.setattr(cli, name, str(path))
 
-        for handler in list(log.handlers):
-            log.removeHandler(handler)
-            handler.close()
+        _close_handlers(log)
 
         configured_logger = cli.retrieve_logger()
 
@@ -57,8 +61,6 @@ def test_retrieve_logger_bounds_file_handlers_but_not_console(
         assert len(console_handlers) == 1
         assert not hasattr(console_handlers[0], "maxBytes")
     finally:
-        for handler in list(log.handlers):
-            log.removeHandler(handler)
-            handler.close()
+        _close_handlers(log)
         for handler in previous_handlers:
             log.addHandler(handler)
