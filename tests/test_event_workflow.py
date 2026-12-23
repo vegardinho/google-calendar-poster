@@ -448,8 +448,8 @@ def test_query_configuration_covers_requested_event_sources():
     )
 
 
-def test_parse_events_updates_matching_event_and_uploads_new_event():
-    """Update matching events and delete stale events through the workflow."""
+def test_calendar_alignment_updates_matching_and_creates_new_event():
+    """Update matching Eventor Events and delete stale managed Calendar Events."""
     calls = []
 
     class Events:
@@ -471,29 +471,32 @@ def test_parse_events_updates_matching_event_and_uploads_new_event():
     service = SimpleNamespace(events=lambda: Events())
     existing = {
         "id": "42",
+        "source": {"url": config.EVENTOR_EVENT_URL.format("42")},
         "summary": "Old name",
         "start": {"date": "2026-11-01"},
         "status": "confirmed",
     }
     new = {
         "id": "42",
+        "source": {"url": config.EVENTOR_EVENT_URL.format("42")},
         "summary": "New name",
         "start": {"date": "2026-11-01"},
         "end": {"date": "2026-11-02"},
         "description": "",
     }
-    uploaded = {
+    calendar_events = {
         "id": "99",
+        "source": {"url": config.EVENTOR_EVENT_URL.format("99")},
         "summary": "Removed",
         "start": {"date": "2026-11-03"},
         "status": "confirmed",
     }
 
-    application.parse_events(
+    application.align_calendar_with_eventor(
         logging.getLogger("test-event-workflow"),
         service,
         [new],
-        [existing, uploaded],
+        [existing, calendar_events],
     )
 
     assert [call[0] for call in calls] == ["update", "delete"]

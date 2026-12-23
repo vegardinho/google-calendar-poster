@@ -1,8 +1,11 @@
+import logging
 from pathlib import Path
 
 import pytest
 
 from google_calendar_poster import application
+from google_calendar_poster.calendar_client import CalendarClient
+from google_calendar_poster.config import EVENTOR_EVENT_URL
 
 
 class FakeLogger:
@@ -17,7 +20,7 @@ class FakeLogger:
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
-def test_run_orchestrates_calendar_fetch_and_sync(monkeypatch, dry_run):
+def test_run_orchestrates_eventor_calendar_alignment(monkeypatch, dry_run):
     """Run the application stages in order with the configured logger."""
     calls = []
     logger = FakeLogger()
@@ -32,38 +35,193 @@ def test_run_orchestrates_calendar_fetch_and_sync(monkeypatch, dry_run):
         calls.append("get_events")
         return ["new"]
 
-    def get_uploaded_events(log, calendar):
+    def get_calendar_events(log, calendar):
         assert log is logger
-        calls.append(("get_uploaded_events", calendar))
+        calls.append(("get_calendar_events", calendar))
         return ["old"]
 
-    def parse_events(log, calendar, new_events, uploaded_events, dry_run):
-        """Record the final synchronization step and its run options."""
+    def align_calendar_with_eventor(
+        log, calendar, new_events, calendar_events, dry_run
+    ):
+        """Record the final Calendar Alignment step and its run options."""
         assert log is logger
         calls.append(
             (
-                "parse_events",
+                "align_calendar_with_eventor",
                 calendar,
                 new_events,
-                uploaded_events,
+                calendar_events,
                 dry_run,
             )
         )
 
     monkeypatch.setattr(application, "setup", setup)
     monkeypatch.setattr(application, "get_events", get_events)
-    monkeypatch.setattr(application, "get_uploaded_events", get_uploaded_events)
-    monkeypatch.setattr(application, "parse_events", parse_events)
+    monkeypatch.setattr(application, "get_calendar_events", get_calendar_events)
+    monkeypatch.setattr(
+        application,
+        "align_calendar_with_eventor",
+        align_calendar_with_eventor,
+    )
 
     application.run(logger, dry_run)
 
     assert calls == [
         "setup",
         "get_events",
-        ("get_uploaded_events", "calendar"),
-        ("parse_events", "calendar", ["new"], ["old"], dry_run),
+        ("get_calendar_events", "calendar"),
+        ("align_calendar_with_eventor", "calendar", ["new"], ["old"], dry_run),
     ]
     assert logger.messages == [("info", "LOG START")]
+
+
+def test_run_aligns_eventor_events_without_removing_unrelated_calendar_events(
+    monkeypatch,
+):
+    class Request:
+        def __init__(self, response):
+            self.response = response
+
+        def execute(self):
+            return self.response
+
+    class FakeEvents:
+        def __init__(self, items):
+            self.items = items
+            self.writes = []
+
+        def list(self, **kwargs):
+            return Request({"items": self.items})
+
+        def update(self, **kwargs):
+            self.writes.append(("update", kwargs["eventId"]))
+            return Request({})
+
+        def delete(self, **kwargs):
+            self.writes.append(("delete", kwargs["eventId"]))
+            return Request({})
+
+        def insert(self, **kwargs):
+            self.writes.append(("upload", kwargs["body"]["id"]))
+            return Request({})
+
+    class FakeService:
+        def __init__(self, items):
+            self.api = FakeEvents(items)
+
+        def events(self):
+            return self.api
+
+    def calendar_event(event_id, summary, *, managed):
+        event = {
+            "id": event_id,
+            "summary": summary,
+            "start": {"date": "2026-11-01"},
+            "status": "confirmed",
+        }
+        if managed:
+            event["source"] = {
+                "title": "Eventor-arrangement",
+                "url": EVENTOR_EVENT_URL.format(event_id),
+            }
+        return event
+
+    service = FakeService(
+        [
+            calendar_event("changed", "Old title", managed=True),
+            calendar_event("stale", "Stale", managed=True),
+            calendar_event("personal", "Personal event", managed=False),
+        ]
+    )
+    eventor_events = [
+        calendar_event("changed", "New title", managed=True),
+        calendar_event("added", "New Eventor event", managed=True),
+    ]
+    logger = logging.getLogger("test-calendar-alignment")
+    monkeypatch.setattr(
+        application,
+        "setup",
+        lambda log: CalendarClient(log, service),
+    )
+    monkeypatch.setattr(application, "get_events", lambda log: eventor_events)
+
+    application.run(logger)
+
+    assert service.api.writes == [
+        ("update", "changed"),
+        ("delete", "stale"),
+        ("upload", "added"),
+    ]
+
+
+def test_run_refuses_to_overwrite_unmanaged_calendar_event_with_matching_id(
+    monkeypatch,
+):
+    class Request:
+        def __init__(self, response):
+            self.response = response
+
+        def execute(self):
+            return self.response
+
+    class FakeEvents:
+        def __init__(self):
+            self.writes = []
+
+        def list(self, **kwargs):
+            return Request(
+                {
+                    "items": [
+                        {
+                            "id": "collision",
+                            "summary": "Personal event",
+                            "start": {"date": "2026-11-01"},
+                            "status": "confirmed",
+                        }
+                    ]
+                }
+            )
+
+        def insert(self, **kwargs):
+            self.writes.append(("upload", kwargs["body"]["id"]))
+            return Request({})
+
+        def update(self, **kwargs):
+            self.writes.append(("update", kwargs["eventId"]))
+            return Request({})
+
+        def delete(self, **kwargs):
+            self.writes.append(("delete", kwargs["eventId"]))
+            return Request({})
+
+    events = FakeEvents()
+
+    class FakeService:
+        def events(self):
+            return events
+
+    service = FakeService()
+    eventor_event = {
+        "id": "collision",
+        "summary": "Eventor event",
+        "start": {"date": "2026-11-01"},
+        "source": {
+            "title": "Eventor-arrangement",
+            "url": EVENTOR_EVENT_URL.format("collision"),
+        },
+    }
+    logger = logging.getLogger("test-calendar-alignment-collision")
+    monkeypatch.setattr(
+        application,
+        "setup",
+        lambda log: CalendarClient(log, service),
+    )
+    monkeypatch.setattr(application, "get_events", lambda log: [eventor_event])
+
+    with pytest.raises(ValueError, match="unmanaged Calendar Event"):
+        application.run(logger)
+
+    assert events.writes == []
 
 
 def test_run_with_error_reporting_reports_failure_and_does_not_hide_it():

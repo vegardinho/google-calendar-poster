@@ -83,7 +83,7 @@ class EventorClient:
     def get_documents(self, params: dict[str, str]) -> dict[str, list[tuple[str, str]]]:
         """Fetch optional event documents and group links by event ID."""
         # Documents enrich calendar descriptions but are optional; an event
-        # should still be synchronized if this secondary request fails.
+        # should still be aligned if this secondary request fails.
         try:
             response = self.get("/events/documents", params)
         except requests.RequestException as error:

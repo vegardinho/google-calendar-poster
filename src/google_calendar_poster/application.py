@@ -5,7 +5,9 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from .calendar_client import CalendarClient
-from .calendar_sync import synchronize
+from .calendar_alignment import (
+    align_calendar_with_eventor as _align_calendar_with_eventor,
+)
 from .config import END_DATE, EVENTOR_EVENT_QUERIES, START_DATE
 from .event_payload import make_packet, organizer_ids, should_include_event
 from .eventor_client import EventorClient, load_api_key
@@ -16,13 +18,13 @@ def run(
     log: logging.Logger,
     dry_run: bool = False,
 ) -> None:
-    """Fetch Eventor events and synchronize them with the configured Calendar."""
+    """Fetch Eventor events and align their Calendar Events."""
     log.info("LOG START")
     atexit.register(_log_end, log)
     calendar = setup(log)
     new_events = get_events(log)
-    uploaded_events = get_uploaded_events(log, calendar)
-    parse_events(log, calendar, new_events, uploaded_events, dry_run)
+    calendar_events = get_calendar_events(log, calendar)
+    align_calendar_with_eventor(log, calendar, new_events, calendar_events, dry_run)
 
 
 def _log_end(log: logging.Logger) -> None:
@@ -40,18 +42,18 @@ def post_event(
     _calendar_client(log, service).post_event(event, action)
 
 
-def parse_events(
+def align_calendar_with_eventor(
     log: logging.Logger,
     service: Any,
     new_events: Sequence[CalendarEvent],
-    uploaded_events: Sequence[dict[str, object]],
+    calendar_events: Sequence[dict[str, object]],
     dry_run: bool = False,
 ) -> None:
-    """Reconcile fetched Eventor events with events already in Calendar."""
-    synchronize(
+    """Align fetched Eventor events with existing managed Calendar Events."""
+    _align_calendar_with_eventor(
         _calendar_client(log, service),
         new_events,
-        uploaded_events,
+        calendar_events,
         log,
         dry_run,
     )
@@ -77,7 +79,7 @@ def get_events(log: logging.Logger) -> list[CalendarEvent]:
     documents_by_event_id = {}
     for query in EVENTOR_EVENT_QUERIES:
         # Several queries intentionally overlap; retain the first occurrence
-        # so each Eventor event is synchronized only once.
+        # so each Eventor event is aligned only once.
         params = {**date_params, **query}
         params.pop("name", None)
         log.info("Loading Eventor query: %s", query["name"])
@@ -110,10 +112,10 @@ def get_events(log: logging.Logger) -> list[CalendarEvent]:
     return events
 
 
-def get_uploaded_events(
+def get_calendar_events(
     log: logging.Logger, service: Any
 ) -> list[dict[str, object]]:
-    """Retrieve existing calendar events through the supported service shape."""
+    """Retrieve current Calendar Events through the supported service shape."""
     if isinstance(service, CalendarClient):
         return service.list_events()
     return _calendar_client(log, service).list_events()

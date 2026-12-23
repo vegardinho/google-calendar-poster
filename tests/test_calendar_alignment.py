@@ -1,6 +1,11 @@
 import pytest
 
-from google_calendar_poster.calendar_sync import synchronize
+from google_calendar_poster.calendar_alignment import align_calendar_with_eventor
+from google_calendar_poster.config import EVENTOR_EVENT_URL
+
+
+def eventor_source(event_id: str) -> dict[str, dict[str, str]]:
+    return {"source": {"url": EVENTOR_EVENT_URL.format(event_id)}}
 
 
 class FakeLogger:
@@ -25,18 +30,20 @@ class FakeCalendar:
         self.calls.append((action, event["id"]))
 
 
-def test_synchronize_updates_changed_events_deletes_removed_and_uploads_new():
+def test_alignment_updates_changed_events_deletes_stale_and_creates_new():
     calendar = FakeCalendar()
     logger = FakeLogger()
-    uploaded = [
+    calendar_events = [
         {
             "id": "changed",
+            **eventor_source("changed"),
             "summary": "Old",
             "start": {"date": "2026-11-01"},
             "status": "confirmed",
         },
         {
             "id": "removed",
+            **eventor_source("removed"),
             "summary": "Removed",
             "start": {"date": "2026-11-02"},
             "status": "confirmed",
@@ -47,7 +54,7 @@ def test_synchronize_updates_changed_events_deletes_removed_and_uploads_new():
         {"id": "added", "summary": "Added", "start": {"date": "2026-11-03"}},
     ]
 
-    synchronize(calendar, new, uploaded, logger)
+    align_calendar_with_eventor(calendar, new, calendar_events, logger)
 
     assert calendar.calls == [
         ("update", "changed"),
@@ -56,12 +63,13 @@ def test_synchronize_updates_changed_events_deletes_removed_and_uploads_new():
     ]
 
 
-def test_synchronize_updates_cancelled_matching_event():
+def test_alignment_updates_cancelled_matching_event():
     calendar = FakeCalendar()
     logger = FakeLogger()
-    uploaded = [
+    calendar_events = [
         {
             "id": "42",
+            **eventor_source("42"),
             "summary": "Same",
             "start": {"date": "2026-11-01"},
             "status": "cancelled",
@@ -69,7 +77,7 @@ def test_synchronize_updates_cancelled_matching_event():
     ]
     new = [{"id": "42", "summary": "Same", "start": {"date": "2026-11-01"}}]
 
-    synchronize(calendar, new, uploaded, logger)
+    align_calendar_with_eventor(calendar, new, calendar_events, logger)
 
     assert calendar.calls == [("update", "42")]
 
@@ -89,15 +97,16 @@ def test_synchronize_updates_cancelled_matching_event():
         ),
     ],
 )
-def test_synchronize_updates_when_only_generated_content_changes(
+def test_alignment_updates_when_only_generated_content_changes(
     field, old_value, new_value
 ):
     """Update an existing event when its generated description or location changes."""
     calendar = FakeCalendar()
     logger = FakeLogger()
-    uploaded = [
+    calendar_events = [
         {
             "id": "42",
+            **eventor_source("42"),
             "summary": "Same event",
             "start": {"date": "2026-11-01"},
             field: old_value,
@@ -113,7 +122,7 @@ def test_synchronize_updates_when_only_generated_content_changes(
         }
     ]
 
-    synchronize(calendar, new, uploaded, logger)
+    align_calendar_with_eventor(calendar, new, calendar_events, logger)
 
     assert calendar.calls == [("update", "42")]
 
@@ -122,13 +131,14 @@ def test_synchronize_updates_when_only_generated_content_changes(
     ("field", "value"),
     [("description", "New details"), ("location", "New map link")],
 )
-def test_synchronize_updates_when_existing_payload_field_is_missing(field, value):
+def test_alignment_updates_when_existing_payload_field_is_missing(field, value):
     """Update an existing event when its stored payload lacks a generated field."""
     calendar = FakeCalendar()
     logger = FakeLogger()
-    uploaded = [
+    calendar_events = [
         {
             "id": "matched",
+            **eventor_source("matched"),
             "summary": "Same",
             "start": {"date": "2026-11-01"},
             "status": "confirmed",
@@ -143,17 +153,18 @@ def test_synchronize_updates_when_existing_payload_field_is_missing(field, value
         }
     ]
 
-    synchronize(calendar, new, uploaded, logger)
+    align_calendar_with_eventor(calendar, new, calendar_events, logger)
 
     assert calendar.calls == [("update", "matched")]
 
 
-def test_synchronize_dry_run_logs_changes_without_modifying_calendar():
+def test_alignment_dry_run_logs_changes_without_modifying_calendar():
     calendar = FakeCalendar()
     logger = FakeLogger()
-    uploaded = [
+    calendar_events = [
         {
             "id": "removed",
+            **eventor_source("removed"),
             "summary": "Removed",
             "start": {"date": "2026-11-01"},
             "status": "confirmed",
@@ -161,7 +172,7 @@ def test_synchronize_dry_run_logs_changes_without_modifying_calendar():
     ]
     new = [{"id": "added", "summary": "Added", "start": {"date": "2026-11-02"}}]
 
-    synchronize(calendar, new, uploaded, logger, dry_run=True)
+    align_calendar_with_eventor(calendar, new, calendar_events, logger, dry_run=True)
 
     assert calendar.calls == []
     assert logger.messages[-2:] == [

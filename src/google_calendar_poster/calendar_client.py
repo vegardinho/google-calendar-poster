@@ -109,7 +109,7 @@ class CalendarClient:
 
         try:
             # A conflict means an event with this ID already exists; updating it
-            # keeps synchronization idempotent.
+            # keeps repeated uploads idempotent.
             if action == "upload":
                 self._execute_write(
                     lambda: self.service.events().insert(

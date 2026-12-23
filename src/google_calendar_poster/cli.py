@@ -51,17 +51,17 @@ log = retrieve_logger()
 
 
 def main(dry_run: bool = False) -> None:
-    """Run one application synchronization cycle."""
+    """Run one Calendar Alignment cycle."""
     application.run(log, dry_run)
 
 
 def cli() -> None:
-    """Parse command-line options and run one synchronization cycle."""
+    """Parse command-line options and run one Calendar Alignment cycle."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="List synchronization changes without modifying Google Calendar.",
+        help="List Calendar Alignment changes without modifying Google Calendar.",
     )
     args = parser.parse_args()
     run_with_error_reporting(
