@@ -39,17 +39,11 @@ def align_calendar_with_eventor(
     dry_run: bool = False,
 ) -> None:
     """Align managed Calendar Events with the current Eventor Events."""
-    eventor_ids = {event["id"] for event in new_events}
     managed_events: dict[str, tuple[str, dict[str, object]]] = {}
     unmanaged_event_ids: set[str] = set()
     for event in calendar_events:
         eventor_id = _eventor_id_for_calendar_event(event)
         calendar_id = event.get("id")
-        if eventor_id is None and event.get("status") == "cancelled":
-            if isinstance(calendar_id, str) and calendar_id in eventor_ids:
-                eventor_id = calendar_id
-            else:
-                continue
         if eventor_id:
             if not isinstance(calendar_id, str):
                 raise ValueError(

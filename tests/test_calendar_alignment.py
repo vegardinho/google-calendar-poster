@@ -69,6 +69,7 @@ def test_alignment_updates_cancelled_matching_event():
     calendar_events = [
         {
             "id": "42",
+            **eventor_source("42"),
             "summary": "Same",
             "start": {"date": "2026-11-01"},
             "status": "cancelled",
@@ -79,6 +80,23 @@ def test_alignment_updates_cancelled_matching_event():
     align_calendar_with_eventor(calendar, new, calendar_events, logger)
 
     assert calendar.calls == [("update", "42")]
+
+
+def test_alignment_refuses_cancelled_event_without_managed_marker():
+    calendar = FakeCalendar()
+    logger = FakeLogger()
+    calendar_events = [
+        {
+            "id": "42",
+            "status": "cancelled",
+        }
+    ]
+    new = [{"id": "42", "summary": "Same", "start": {"date": "2026-11-01"}}]
+
+    with pytest.raises(ValueError, match="unmanaged Calendar Event"):
+        align_calendar_with_eventor(calendar, new, calendar_events, logger)
+
+    assert calendar.calls == []
 
 
 @pytest.mark.parametrize(
