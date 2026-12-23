@@ -19,6 +19,43 @@ class FakeLogger:
         self.messages.append(("exception", message))
 
 
+class FakeRequest:
+    def __init__(self, response):
+        self.response = response
+
+    def execute(self):
+        return self.response
+
+
+class FakeEvents:
+    def __init__(self, items):
+        self.items = items
+        self.writes = []
+
+    def list(self, **kwargs):
+        return FakeRequest({"items": self.items})
+
+    def update(self, **kwargs):
+        self.writes.append(("update", kwargs["eventId"]))
+        return FakeRequest({})
+
+    def delete(self, **kwargs):
+        self.writes.append(("delete", kwargs["eventId"]))
+        return FakeRequest({})
+
+    def insert(self, **kwargs):
+        self.writes.append(("upload", kwargs["body"]["id"]))
+        return FakeRequest({})
+
+
+class FakeCalendarService:
+    def __init__(self, items):
+        self.api = FakeEvents(items)
+
+    def events(self):
+        return self.api
+
+
 @pytest.mark.parametrize("dry_run", [False, True])
 def test_run_orchestrates_eventor_calendar_alignment(monkeypatch, dry_run):
     """Run the application stages in order with the configured logger."""
@@ -78,40 +115,6 @@ def test_run_orchestrates_eventor_calendar_alignment(monkeypatch, dry_run):
 def test_run_aligns_eventor_events_without_removing_unrelated_calendar_events(
     monkeypatch,
 ):
-    class Request:
-        def __init__(self, response):
-            self.response = response
-
-        def execute(self):
-            return self.response
-
-    class FakeEvents:
-        def __init__(self, items):
-            self.items = items
-            self.writes = []
-
-        def list(self, **kwargs):
-            return Request({"items": self.items})
-
-        def update(self, **kwargs):
-            self.writes.append(("update", kwargs["eventId"]))
-            return Request({})
-
-        def delete(self, **kwargs):
-            self.writes.append(("delete", kwargs["eventId"]))
-            return Request({})
-
-        def insert(self, **kwargs):
-            self.writes.append(("upload", kwargs["body"]["id"]))
-            return Request({})
-
-    class FakeService:
-        def __init__(self, items):
-            self.api = FakeEvents(items)
-
-        def events(self):
-            return self.api
-
     def calendar_event(event_id, summary, *, managed):
         event = {
             "id": event_id,
@@ -126,7 +129,7 @@ def test_run_aligns_eventor_events_without_removing_unrelated_calendar_events(
             }
         return event
 
-    service = FakeService(
+    service = FakeCalendarService(
         [
             calendar_event("changed", "Old title", managed=True),
             calendar_event("stale", "Stale", managed=True),
@@ -157,50 +160,16 @@ def test_run_aligns_eventor_events_without_removing_unrelated_calendar_events(
 def test_run_refuses_to_overwrite_unmanaged_calendar_event_with_matching_id(
     monkeypatch,
 ):
-    class Request:
-        def __init__(self, response):
-            self.response = response
-
-        def execute(self):
-            return self.response
-
-    class FakeEvents:
-        def __init__(self):
-            self.writes = []
-
-        def list(self, **kwargs):
-            return Request(
-                {
-                    "items": [
-                        {
-                            "id": "collision",
-                            "summary": "Personal event",
-                            "start": {"date": "2026-11-01"},
-                            "status": "confirmed",
-                        }
-                    ]
-                }
-            )
-
-        def insert(self, **kwargs):
-            self.writes.append(("upload", kwargs["body"]["id"]))
-            return Request({})
-
-        def update(self, **kwargs):
-            self.writes.append(("update", kwargs["eventId"]))
-            return Request({})
-
-        def delete(self, **kwargs):
-            self.writes.append(("delete", kwargs["eventId"]))
-            return Request({})
-
-    events = FakeEvents()
-
-    class FakeService:
-        def events(self):
-            return events
-
-    service = FakeService()
+    service = FakeCalendarService(
+        [
+            {
+                "id": "collision",
+                "summary": "Personal event",
+                "start": {"date": "2026-11-01"},
+                "status": "confirmed",
+            }
+        ]
+    )
     eventor_event = {
         "id": "collision",
         "summary": "Eventor event",
@@ -221,7 +190,7 @@ def test_run_refuses_to_overwrite_unmanaged_calendar_event_with_matching_id(
     with pytest.raises(ValueError, match="unmanaged Calendar Event"):
         application.run(logger)
 
-    assert events.writes == []
+    assert service.api.writes == []
 
 
 def test_run_with_error_reporting_reports_failure_and_does_not_hide_it():
