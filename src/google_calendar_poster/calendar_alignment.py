@@ -39,11 +39,17 @@ def align_calendar_with_eventor(
     dry_run: bool = False,
 ) -> None:
     """Align managed Calendar Events with the current Eventor Events."""
-    managed_events: dict[str, dict[str, object]] = {}
+    eventor_ids = {event["id"] for event in new_events}
+    managed_events: dict[str, tuple[str, dict[str, object]]] = {}
     unmanaged_event_ids: set[str] = set()
     for event in calendar_events:
         eventor_id = _eventor_id_for_calendar_event(event)
         calendar_id = event.get("id")
+        if eventor_id is None and event.get("status") == "cancelled":
+            if isinstance(calendar_id, str) and calendar_id in eventor_ids:
+                eventor_id = calendar_id
+            else:
+                continue
         if eventor_id:
             if not isinstance(calendar_id, str):
                 raise ValueError(
@@ -55,7 +61,7 @@ def align_calendar_with_eventor(
                     "Multiple Managed Calendar Events found for Eventor event "
                     f"{eventor_id}"
                 )
-            managed_events[eventor_id] = event
+            managed_events[eventor_id] = (calendar_id, event)
         elif isinstance(calendar_id, str):
             unmanaged_event_ids.add(calendar_id)
 
@@ -74,15 +80,10 @@ def align_calendar_with_eventor(
     aligned_eventor_ids: set[str] = set()
     for new_event in new_events:
         eventor_id = new_event["id"]
-        existing_event = managed_events.get(eventor_id)
-        if existing_event is not None:
+        managed_event = managed_events.get(eventor_id)
+        if managed_event is not None:
             aligned_eventor_ids.add(eventor_id)
-            calendar_id = existing_event.get("id")
-            if not isinstance(calendar_id, str):
-                raise ValueError(
-                    f"Managed Calendar Event for Eventor event {eventor_id} "
-                    "has no Calendar ID"
-                )
+            calendar_id, existing_event = managed_event
             calendar_payload = {**new_event, "id": calendar_id}
             logger.debug(
                 'Event "{}" ({}) found in a managed Calendar Event'.format(
@@ -105,7 +106,7 @@ def align_calendar_with_eventor(
 
     # Managed Calendar Events absent from Eventor are stale, except events
     # already marked cancelled by Calendar.
-    for eventor_id, old_event in managed_events.items():
+    for eventor_id, (_, old_event) in managed_events.items():
         if (
             eventor_id not in aligned_eventor_ids
             and old_event.get("status") != "cancelled"

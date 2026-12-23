@@ -69,7 +69,6 @@ def test_alignment_updates_cancelled_matching_event():
     calendar_events = [
         {
             "id": "42",
-            **eventor_source("42"),
             "summary": "Same",
             "start": {"date": "2026-11-01"},
             "status": "cancelled",
