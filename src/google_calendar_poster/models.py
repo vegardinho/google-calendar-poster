@@ -18,10 +18,15 @@ class CalendarSource(TypedDict):
     url: str
 
 
+class CalendarExtendedProperties(TypedDict):
+    private: dict[str, str]
+
+
 class CalendarEvent(TypedDict):
     id: str
     summary: str
     source: CalendarSource
+    extendedProperties: NotRequired[CalendarExtendedProperties]
     description: str
     start: CalendarDate
     end: CalendarDate

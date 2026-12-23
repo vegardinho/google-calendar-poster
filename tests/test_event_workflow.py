@@ -212,6 +212,7 @@ def test_make_packet_contains_eventor_source_and_calendar_times():
     assert packet["id"] == "42"
     assert packet["summary"] == "Testløp"
     assert packet["source"]["url"].endswith("/42")
+    assert packet["extendedProperties"]["private"]["eventorEventId"] == "42"
     assert packet["start"]["dateTime"].startswith("2026-11-01T10:30:00+01:00")
     assert packet["end"]["dateTime"].startswith("2026-11-02T14:00:00+01:00")
     assert "https://example.test/entry" in packet["description"]

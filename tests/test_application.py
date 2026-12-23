@@ -36,7 +36,9 @@ class FakeEvents:
         return FakeRequest({"items": self.items})
 
     def update(self, **kwargs):
-        self.writes.append(("update", kwargs["eventId"]))
+        self.writes.append(
+            ("update", kwargs["eventId"], kwargs["body"]["id"])
+        )
         return FakeRequest({})
 
     def delete(self, **kwargs):
@@ -115,7 +117,14 @@ def test_run_orchestrates_eventor_calendar_alignment(monkeypatch, dry_run):
 def test_run_aligns_eventor_events_without_removing_unrelated_calendar_events(
     monkeypatch,
 ):
-    def calendar_event(event_id, summary, *, managed):
+    def calendar_event(
+        event_id,
+        summary,
+        *,
+        managed,
+        eventor_id=None,
+        private_marker=False,
+    ):
         event = {
             "id": event_id,
             "summary": summary,
@@ -125,20 +134,57 @@ def test_run_aligns_eventor_events_without_removing_unrelated_calendar_events(
         if managed:
             event["source"] = {
                 "title": "Eventor-arrangement",
-                "url": EVENTOR_EVENT_URL.format(event_id),
+                "url": EVENTOR_EVENT_URL.format(eventor_id or event_id),
+            }
+        if private_marker:
+            event["extendedProperties"] = {
+                "private": {"eventorEventId": eventor_id or event_id}
             }
         return event
 
     service = FakeCalendarService(
         [
-            calendar_event("changed", "Old title", managed=True),
-            calendar_event("stale", "Stale", managed=True),
+            calendar_event(
+                "calendar-changed",
+                "Old title",
+                managed=True,
+                eventor_id="changed",
+            ),
+            calendar_event(
+                "calendar-stale",
+                "Stale",
+                managed=True,
+                eventor_id="stale",
+            ),
+            calendar_event(
+                "calendar-private",
+                "Old private marker title",
+                managed=False,
+                eventor_id="private-event",
+                private_marker=True,
+            ),
             calendar_event("personal", "Personal event", managed=False),
         ]
     )
     eventor_events = [
-        calendar_event("changed", "New title", managed=True),
-        calendar_event("added", "New Eventor event", managed=True),
+        calendar_event(
+            "changed",
+            "New title",
+            managed=True,
+            private_marker=True,
+        ),
+        calendar_event(
+            "private-event",
+            "New private marker title",
+            managed=True,
+            private_marker=True,
+        ),
+        calendar_event(
+            "added",
+            "New Eventor event",
+            managed=True,
+            private_marker=True,
+        ),
     ]
     logger = logging.getLogger("test-calendar-alignment")
     monkeypatch.setattr(
@@ -151,8 +197,9 @@ def test_run_aligns_eventor_events_without_removing_unrelated_calendar_events(
     application.run(logger)
 
     assert service.api.writes == [
-        ("update", "changed"),
-        ("delete", "stale"),
+        ("update", "calendar-changed", "calendar-changed"),
+        ("update", "calendar-private", "calendar-private"),
+        ("delete", "calendar-stale"),
         ("upload", "added"),
     ]
 

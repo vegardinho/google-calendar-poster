@@ -5,7 +5,11 @@ from collections.abc import Iterator, Mapping
 from typing import Any
 
 from . import dates
-from .config import EVENTOR_EVENT_URL, MAX_EVENT_DURATION_DAYS
+from .config import (
+    EVENTOR_EVENT_ID_PROPERTY,
+    EVENTOR_EVENT_URL,
+    MAX_EVENT_DURATION_DAYS,
+)
 from .eventor_client import local_name, text
 from .models import CalendarEvent
 
@@ -38,6 +42,9 @@ def make_packet(
     packet: CalendarEvent = {
         "summary": summary,
         "source": {"title": "Eventor-arrangement", "url": event_url},
+        "extendedProperties": {
+            "private": {EVENTOR_EVENT_ID_PROPERTY: str(event_id)}
+        },
         "id": str(event_id),
         "description": "\n\n".join(description_parts),
         "start": dates.get_time_format(start, end)[0],

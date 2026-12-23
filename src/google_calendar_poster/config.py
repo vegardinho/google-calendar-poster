@@ -40,6 +40,7 @@ GOOGLE_TOKEN_FILE = os.path.join(STATE_DIR, "token.pickle")
 SUCCESS_FILE = os.path.join(STATE_DIR, "success.out")
 EVENTOR_API_URL = "https://eventor.orientering.no/api"
 EVENTOR_EVENT_URL = "https://eventor.orientering.no/Events/Show/{}"
+EVENTOR_EVENT_ID_PROPERTY = "eventorEventId"
 EVENTOR_API_KEY_VARIABLE = "EVENTOR_API_KEY"
 
 EVENTOR_EVENT_QUERIES = (
