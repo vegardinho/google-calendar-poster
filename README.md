@@ -36,17 +36,6 @@ The package can also be run as a Python module:
 uv run python -m google_calendar_poster
 ```
 
-This becomes especially useful if the package later contains separate
-utilities. For example, a utility implemented in
-`src/google_calendar_poster/import_events.py` could be run with:
-
-```sh
-uv run python -m google_calendar_poster.import_events
-```
-
-Each such utility must have its own module file and command-line
-implementation; using `-m` does not create the utility automatically.
-
 To inspect the changes without modifying Google Calendar:
 
 ```sh
