@@ -1,11 +1,20 @@
 import pytest
 
 from google_calendar_poster.calendar_alignment import align_calendar_with_eventor
-from google_calendar_poster.config import EVENTOR_EVENT_URL
+from google_calendar_poster.config import EVENTOR_EVENT_ID_PROPERTY, EVENTOR_EVENT_URL
 
 
 def eventor_source(event_id: str) -> dict[str, dict[str, str]]:
     return {"source": {"url": EVENTOR_EVENT_URL.format(event_id)}}
+
+
+def managed_properties(event_id: str) -> dict[str, object]:
+    return {
+        **eventor_source(event_id),
+        "extendedProperties": {
+            "private": {EVENTOR_EVENT_ID_PROPERTY: event_id}
+        },
+    }
 
 
 class FakeLogger:
@@ -36,14 +45,14 @@ def test_alignment_updates_changed_events_deletes_stale_and_creates_new():
     calendar_events = [
         {
             "id": "changed",
-            **eventor_source("changed"),
+            **managed_properties("changed"),
             "summary": "Old",
             "start": {"date": "2026-11-01"},
             "status": "confirmed",
         },
         {
             "id": "removed",
-            **eventor_source("removed"),
+            **managed_properties("removed"),
             "summary": "Removed",
             "start": {"date": "2026-11-02"},
             "status": "confirmed",
@@ -69,7 +78,7 @@ def test_alignment_updates_cancelled_matching_event():
     calendar_events = [
         {
             "id": "42",
-            **eventor_source("42"),
+            **managed_properties("42"),
             "summary": "Same",
             "start": {"date": "2026-11-01"},
             "status": "cancelled",
@@ -92,6 +101,45 @@ def test_alignment_refuses_cancelled_event_without_managed_marker():
         }
     ]
     new = [{"id": "42", "summary": "Same", "start": {"date": "2026-11-01"}}]
+
+    with pytest.raises(ValueError, match="unmanaged Calendar Event"):
+        align_calendar_with_eventor(calendar, new, calendar_events, logger)
+
+    assert calendar.calls == []
+
+
+def test_alignment_does_not_manage_event_from_eventor_source_url_alone():
+    calendar = FakeCalendar()
+    logger = FakeLogger()
+    calendar_events = [
+        {
+            "id": "legacy-calendar-id",
+            **eventor_source("42"),
+            "summary": "Manual event",
+            "start": {"date": "2026-11-01"},
+            "status": "confirmed",
+        }
+    ]
+    new = [{"id": "42", "summary": "Eventor event", "start": {"date": "2026-11-01"}}]
+
+    align_calendar_with_eventor(calendar, new, calendar_events, logger)
+
+    assert calendar.calls == [("upload", "42")]
+
+
+def test_alignment_refuses_url_only_event_with_matching_calendar_id():
+    calendar = FakeCalendar()
+    logger = FakeLogger()
+    calendar_events = [
+        {
+            "id": "42",
+            **eventor_source("42"),
+            "summary": "Manual event",
+            "start": {"date": "2026-11-01"},
+            "status": "confirmed",
+        }
+    ]
+    new = [{"id": "42", "summary": "Eventor event", "start": {"date": "2026-11-01"}}]
 
     with pytest.raises(ValueError, match="unmanaged Calendar Event"):
         align_calendar_with_eventor(calendar, new, calendar_events, logger)
@@ -123,7 +171,7 @@ def test_alignment_updates_when_only_generated_content_changes(
     calendar_events = [
         {
             "id": "42",
-            **eventor_source("42"),
+            **managed_properties("42"),
             "summary": "Same event",
             "start": {"date": "2026-11-01"},
             field: old_value,
@@ -155,7 +203,7 @@ def test_alignment_updates_when_existing_payload_field_is_missing(field, value):
     calendar_events = [
         {
             "id": "matched",
-            **eventor_source("matched"),
+            **managed_properties("matched"),
             "summary": "Same",
             "start": {"date": "2026-11-01"},
             "status": "confirmed",
@@ -181,7 +229,7 @@ def test_alignment_dry_run_logs_changes_without_modifying_calendar():
     calendar_events = [
         {
             "id": "removed",
-            **eventor_source("removed"),
+            **managed_properties("removed"),
             "summary": "Removed",
             "start": {"date": "2026-11-01"},
             "status": "confirmed",

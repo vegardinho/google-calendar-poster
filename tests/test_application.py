@@ -136,6 +136,9 @@ def test_run_aligns_eventor_events_without_removing_unrelated_calendar_events(
                 "title": "Eventor-arrangement",
                 "url": EVENTOR_EVENT_URL.format(eventor_id or event_id),
             }
+            event["extendedProperties"] = {
+                "private": {"eventorEventId": eventor_id or event_id}
+            }
         if private_marker:
             event["extendedProperties"] = {
                 "private": {"eventorEventId": eventor_id or event_id}
@@ -214,6 +217,10 @@ def test_run_refuses_to_overwrite_unmanaged_calendar_event_with_matching_id(
                 "summary": "Personal event",
                 "start": {"date": "2026-11-01"},
                 "status": "confirmed",
+                "source": {
+                    "title": "Eventor-arrangement",
+                    "url": EVENTOR_EVENT_URL.format("collision"),
+                },
             }
         ]
     )

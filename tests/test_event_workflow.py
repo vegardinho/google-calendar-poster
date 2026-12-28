@@ -473,6 +473,9 @@ def test_calendar_alignment_updates_matching_and_creates_new_event():
     existing = {
         "id": "42",
         "source": {"url": config.EVENTOR_EVENT_URL.format("42")},
+        "extendedProperties": {
+            "private": {config.EVENTOR_EVENT_ID_PROPERTY: "42"}
+        },
         "summary": "Old name",
         "start": {"date": "2026-11-01"},
         "status": "confirmed",
@@ -488,6 +491,9 @@ def test_calendar_alignment_updates_matching_and_creates_new_event():
     calendar_events = {
         "id": "99",
         "source": {"url": config.EVENTOR_EVENT_URL.format("99")},
+        "extendedProperties": {
+            "private": {config.EVENTOR_EVENT_ID_PROPERTY: "99"}
+        },
         "summary": "Removed",
         "start": {"date": "2026-11-03"},
         "status": "confirmed",

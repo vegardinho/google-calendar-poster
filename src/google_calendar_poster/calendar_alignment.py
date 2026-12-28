@@ -2,7 +2,7 @@ import logging
 from collections.abc import Sequence
 from typing import Any
 
-from .config import EVENTOR_EVENT_ID_PROPERTY, EVENTOR_EVENT_URL
+from .config import EVENTOR_EVENT_ID_PROPERTY
 from .models import CalendarEvent
 
 
@@ -14,21 +14,7 @@ def _eventor_id_for_calendar_event(event: dict[str, object]) -> str | None:
             eventor_id = private.get(EVENTOR_EVENT_ID_PROPERTY)
             if isinstance(eventor_id, str) and eventor_id:
                 return eventor_id
-
-    source = event.get("source")
-    if not isinstance(source, dict):
-        return None
-    source_url = source.get("url")
-    if not isinstance(source_url, str):
-        return None
-
-    prefix = EVENTOR_EVENT_URL.removesuffix("{}")
-    if not source_url.startswith(prefix):
-        return None
-    event_id = source_url.removeprefix(prefix)
-    if not event_id or any(character in event_id for character in "/?#"):
-        return None
-    return event_id
+    return None
 
 
 def align_calendar_with_eventor(

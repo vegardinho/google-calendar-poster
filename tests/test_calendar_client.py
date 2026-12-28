@@ -36,6 +36,10 @@ class FakeEvents:
         self.calls.append(("insert", kwargs))
         return SimpleNamespace(execute=lambda: {})
 
+    def update(self, **kwargs):
+        self.calls.append(("update", kwargs))
+        return SimpleNamespace(execute=lambda: {})
+
 
 def make_rate_limit_error(reason="rateLimitExceeded"):
     """Create a Google API error response with the given quota reason."""
@@ -50,6 +54,17 @@ def make_rate_limit_error(reason="rateLimitExceeded"):
     ).encode()
     return HttpError(
         SimpleNamespace(status=403, reason="Forbidden"),
+        content,
+        uri="https://calendar.googleapis.com/calendar/v3/events",
+    )
+
+
+def make_conflict_error():
+    content = json.dumps(
+        {"error": {"code": 409, "message": "Conflict"}}
+    ).encode()
+    return HttpError(
+        SimpleNamespace(status=409, reason="Conflict"),
         content,
         uri="https://calendar.googleapis.com/calendar/v3/events",
     )
@@ -118,6 +133,27 @@ def test_post_event_inserts_using_calendar_service():
         )
     ]
     assert logger.messages == [("info", 'Upload: "Testløp", 2026-11-01')]
+
+
+def test_post_event_surfaces_insert_conflict_without_updating_by_id():
+    logger = FakeLogger()
+    events = FakeEvents()
+
+    def execute():
+        raise make_conflict_error()
+
+    install_insert_execute(events, execute)
+    client = CalendarClient(logger, SimpleNamespace(events=lambda: events))
+    event = {
+        "id": "42",
+        "summary": "Testløp",
+        "start": {"date": "2026-11-01"},
+    }
+
+    with pytest.raises(HttpError, match="Conflict"):
+        client.post_event(event)
+
+    assert [call[0] for call in events.calls] == ["insert"]
 
 
 def test_post_event_retries_rate_limited_write_then_succeeds():

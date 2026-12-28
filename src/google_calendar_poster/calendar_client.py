@@ -107,38 +107,28 @@ class CalendarClient:
         start_date = re.search(r"\d{4}.\d{2}.\d{2}", str(event["start"])).group()
         self._logger.info(f'{action.capitalize()}: "{event["summary"]}", {start_date}')
 
-        try:
-            # A conflict means an event with this ID already exists; updating it
-            # keeps repeated uploads idempotent.
-            if action == "upload":
-                self._execute_write(
-                    lambda: self.service.events().insert(
-                        calendarId=CALENDAR_ID, body=event
-                    )
+        if action == "upload":
+            self._execute_write(
+                lambda: self.service.events().insert(
+                    calendarId=CALENDAR_ID, body=event
                 )
-            elif action == "update":
-                self._execute_write(
-                    lambda: self.service.events().update(
-                        calendarId=CALENDAR_ID, eventId=event["id"], body=event
-                    )
+            )
+        elif action == "update":
+            self._execute_write(
+                lambda: self.service.events().update(
+                    calendarId=CALENDAR_ID, eventId=event["id"], body=event
                 )
-            elif action == "delete":
-                self._execute_write(
-                    lambda: self.service.events().delete(
-                        calendarId=CALENDAR_ID, eventId=event["id"]
-                    )
+            )
+        elif action == "delete":
+            self._execute_write(
+                lambda: self.service.events().delete(
+                    calendarId=CALENDAR_ID, eventId=event["id"]
                 )
-            else:
-                raise ValueError(
-                    f"Wrong parameter value [upload|update|delete]: {action}"
-                )
-        except HttpError as err:
-            if err.resp.status == 409 and action == "upload":
-                self._logger.warning(err)
-                self._logger.warning("Attempting to repost by update")
-                self.post_event(event, "update")
-            else:
-                raise
+            )
+        else:
+            raise ValueError(
+                f"Wrong parameter value [upload|update|delete]: {action}"
+            )
 
     def _execute_write(self, request_factory: Callable[[], Any]) -> Any:
         """Retry a Calendar write only when Google identifies a rate limit."""
