@@ -1,6 +1,9 @@
 import pytest
 
-from google_calendar_poster.calendar_alignment import align_calendar_with_eventor
+from google_calendar_poster.calendar_alignment import (
+    align_calendar_with_eventor,
+    plan_calendar_alignment,
+)
 from google_calendar_poster.config import EVENTOR_EVENT_ID_PROPERTY, EVENTOR_EVENT_URL
 
 
@@ -68,6 +71,40 @@ def test_alignment_updates_changed_events_deletes_stale_and_creates_new():
     assert calendar.calls == [
         ("update", "changed"),
         ("delete", "removed"),
+        ("upload", "added"),
+    ]
+
+
+def test_calendar_alignment_plan_lists_updates_deletes_then_uploads():
+    calendar_events = [
+        {
+            "id": "calendar-changed",
+            **managed_properties("changed"),
+            "summary": "Old",
+            "start": {"date": "2026-11-01"},
+            "status": "confirmed",
+        },
+        {
+            "id": "calendar-stale",
+            **managed_properties("stale"),
+            "summary": "Stale",
+            "start": {"date": "2026-11-02"},
+            "status": "confirmed",
+        },
+    ]
+    eventor_events = [
+        {"id": "changed", "summary": "New", "start": {"date": "2026-11-01"}},
+        {"id": "added", "summary": "Added", "start": {"date": "2026-11-03"}},
+    ]
+
+    plan = plan_calendar_alignment(eventor_events, calendar_events)
+
+    assert [
+        (action.kind, action.event["id"])
+        for action in plan.actions
+    ] == [
+        ("update", "calendar-changed"),
+        ("delete", "calendar-stale"),
         ("upload", "added"),
     ]
 

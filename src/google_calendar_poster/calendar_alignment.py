@@ -1,9 +1,24 @@
 import logging
 from collections.abc import Sequence
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
 
 from .config import EVENTOR_EVENT_ID_PROPERTY
 from .models import CalendarEvent
+
+
+ActionKind = Literal["update", "delete", "upload"]
+
+
+@dataclass(frozen=True)
+class CalendarAction:
+    kind: ActionKind
+    event: dict[str, object]
+
+
+@dataclass(frozen=True)
+class CalendarAlignmentPlan:
+    actions: tuple[CalendarAction, ...]
 
 
 def _eventor_id_for_calendar_event(event: dict[str, object]) -> str | None:
@@ -17,14 +32,11 @@ def _eventor_id_for_calendar_event(event: dict[str, object]) -> str | None:
     return None
 
 
-def align_calendar_with_eventor(
-    calendar: Any,
+def plan_calendar_alignment(
     new_events: Sequence[CalendarEvent],
     calendar_events: Sequence[dict[str, object]],
-    logger: logging.Logger,
-    dry_run: bool = False,
-) -> None:
-    """Align managed Calendar Events with the current Eventor Events."""
+) -> CalendarAlignmentPlan:
+    """Plan the ordered Calendar changes required by current Eventor Events."""
     managed_events: dict[str, tuple[str, dict[str, object]]] = {}
     unmanaged_event_ids: set[str] = set()
     for event in calendar_events:
@@ -56,7 +68,7 @@ def align_calendar_with_eventor(
             f"Eventor event ID {event_id}"
         )
 
-    logger.info("Aligning Calendar with Eventor")
+    actions: list[CalendarAction] = []
     aligned_eventor_ids: set[str] = set()
     for new_event in new_events:
         eventor_id = new_event["id"]
@@ -64,12 +76,6 @@ def align_calendar_with_eventor(
         if managed_event is not None:
             aligned_eventor_ids.add(eventor_id)
             calendar_id, existing_event = managed_event
-            calendar_payload = {**new_event, "id": calendar_id}
-            logger.debug(
-                'Event "{}" ({}) found in a managed Calendar Event'.format(
-                    new_event["summary"], new_event["start"]
-                )
-            )
             for field in new_event:
                 if field == "id":
                     continue
@@ -78,10 +84,12 @@ def align_calendar_with_eventor(
                     or new_event[field] != existing_event[field]
                     or existing_event.get("status") == "cancelled"
                 ):
-                    logger.debug(
-                        'Event "{}" has changed!'.format(new_event["summary"])
+                    actions.append(
+                        CalendarAction(
+                            "update",
+                            {**new_event, "id": calendar_id},
+                        )
                     )
-                    _post_event(calendar, calendar_payload, "update", logger, dry_run)
                     break
 
     # Managed Calendar Events absent from Eventor are stale, except events
@@ -91,25 +99,28 @@ def align_calendar_with_eventor(
             eventor_id not in aligned_eventor_ids
             and old_event.get("status") != "cancelled"
         ):
-            _post_event(calendar, old_event, "delete", logger, dry_run)
+            actions.append(CalendarAction("delete", dict(old_event)))
     for new_event in new_events:
         if new_event["id"] not in managed_events:
-            _post_event(calendar, new_event, "upload", logger, dry_run)
+            actions.append(CalendarAction("upload", dict(new_event)))
+    return CalendarAlignmentPlan(tuple(actions))
 
 
-def _post_event(
+def align_calendar_with_eventor(
     calendar: Any,
-    event: CalendarEvent | dict[str, object],
-    action: str,
+    new_events: Sequence[CalendarEvent],
+    calendar_events: Sequence[dict[str, object]],
     logger: logging.Logger,
-    dry_run: bool,
+    dry_run: bool = False,
 ) -> None:
-    """Apply one calendar action, or describe it without mutation in dry-run mode."""
-    if dry_run:
-        # Dry-run must describe every mutation without calling the Calendar API.
-        logger.info(
-            f'[dry-run] Would {action} event "{event["summary"]}" '
-            f'({event["id"]})'
-        )
-        return
-    calendar.post_event(event, action)
+    """Plan and apply Calendar Alignment, or describe it in dry-run mode."""
+    plan = plan_calendar_alignment(new_events, calendar_events)
+    logger.info("Aligning Calendar with Eventor")
+    for action in plan.actions:
+        if dry_run:
+            logger.info(
+                f'[dry-run] Would {action.kind} event '
+                f'"{action.event["summary"]}" ({action.event["id"]})'
+            )
+        else:
+            calendar.post_event(action.event, action.kind)
