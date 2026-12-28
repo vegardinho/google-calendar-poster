@@ -136,10 +136,7 @@ def test_run_aligns_eventor_events_without_removing_unrelated_calendar_events(
                 "title": "Eventor-arrangement",
                 "url": EVENTOR_EVENT_URL.format(eventor_id or event_id),
             }
-            event["extendedProperties"] = {
-                "private": {"eventorEventId": eventor_id or event_id}
-            }
-        if private_marker:
+        if managed or private_marker:
             event["extendedProperties"] = {
                 "private": {"eventorEventId": eventor_id or event_id}
             }
