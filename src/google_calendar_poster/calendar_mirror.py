@@ -32,7 +32,7 @@ class CalendarWriteError(RuntimeError):
 
 
 @dataclass(frozen=True)
-class CalendarAlignmentPlan:
+class CalendarMirrorPlan:
     actions: tuple[CalendarAction, ...]
 
 
@@ -84,10 +84,10 @@ def _keep_document_links(
     return event
 
 
-def plan_calendar_alignment(
+def plan_calendar_mirror(
     new_events: Sequence[CalendarEvent],
     calendar_events: Sequence[dict[str, object]],
-) -> CalendarAlignmentPlan:
+) -> CalendarMirrorPlan:
     """Plan the ordered Calendar changes required by current Eventor Events."""
     managed_events: dict[str, tuple[str, dict[str, object]]] = {}
     unmanaged_event_ids: set[str] = set()
@@ -126,12 +126,12 @@ def plan_calendar_alignment(
     ]
 
     actions: list[CalendarAction] = []
-    aligned_eventor_ids: set[str] = set()
+    mirrored_eventor_ids: set[str] = set()
     for new_event in new_events:
         eventor_id = new_event["id"]
         managed_event = managed_events.get(eventor_id)
         if managed_event is not None:
-            aligned_eventor_ids.add(eventor_id)
+            mirrored_eventor_ids.add(eventor_id)
             calendar_id, existing_event = managed_event
             if (
                 existing_event.get("status") == "cancelled"
@@ -156,7 +156,7 @@ def plan_calendar_alignment(
     # already marked cancelled by Calendar and events too old to judge.
     for eventor_id, (_, old_event) in managed_events.items():
         if (
-            eventor_id not in aligned_eventor_ids
+            eventor_id not in mirrored_eventor_ids
             and old_event.get("status") != "cancelled"
             and not _started_by_range_start(old_event)
         ):
@@ -164,11 +164,11 @@ def plan_calendar_alignment(
     for new_event in new_events:
         if new_event["id"] not in managed_events:
             actions.append(CalendarAction("upload", dict(new_event)))
-    return CalendarAlignmentPlan(tuple(actions))
+    return CalendarMirrorPlan(tuple(actions))
 
 
 def _excessive_deletes_message(
-    plan: CalendarAlignmentPlan,
+    plan: CalendarMirrorPlan,
     calendar_events: Sequence[dict[str, object]],
 ) -> str | None:
     """Describe why the plan deletes too much, or return None when it is fine."""
@@ -188,7 +188,7 @@ def _excessive_deletes_message(
 
 
 def _apply_plan(
-    calendar: Any, plan: CalendarAlignmentPlan, logger: logging.Logger
+    calendar: Any, plan: CalendarMirrorPlan, logger: logging.Logger
 ) -> None:
     """Apply every change, then report all failures together.
 
@@ -230,7 +230,7 @@ def _apply_plan(
     ) from first_error
 
 
-def align_calendar_with_eventor(
+def mirror_eventor_in_calendar(
     calendar: Any,
     new_events: Sequence[CalendarEvent],
     calendar_events: Sequence[dict[str, object]],
@@ -238,20 +238,20 @@ def align_calendar_with_eventor(
     dry_run: bool = False,
     force: bool = False,
 ) -> None:
-    """Plan and apply Calendar Alignment, or describe it in dry-run mode.
+    """Plan and apply the Calendar Mirror, or describe it in dry-run mode.
 
     Nothing is written when the plan exceeds the delete limit, unless `force`
     is set. A dry-run still lists the changes and warns about the limit.
     Failed changes are collected and raised together as a CalendarWriteError.
     """
-    plan = plan_calendar_alignment(new_events, calendar_events)
+    plan = plan_calendar_mirror(new_events, calendar_events)
     if not force:
         message = _excessive_deletes_message(plan, calendar_events)
         if message and not dry_run:
             raise RuntimeError(message)
         if message:
             logger.warning(f"[dry-run] A normal run would stop: {message}")
-    logger.info("Aligning Calendar with Eventor")
+    logger.info("Mirroring Eventor in Calendar")
     if not dry_run:
         _apply_plan(calendar, plan, logger)
         return

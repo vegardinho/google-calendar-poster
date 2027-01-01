@@ -4,9 +4,9 @@ The vocabulary used to describe how Eventor events are represented in Google Cal
 
 ## Language
 
-**Calendar Alignment**:
+**Calendar Mirror**:
 The operation of making managed **Calendar Events** reflect the current state of their **Eventor Events**, with Eventor as the authority.
-_Avoid_: Synchronization, sync, publish
+_Avoid_: Calendar Alignment, align, synchronization, sync, publish
 
 **Eventor Event**:
 An event record sourced from the Norwegian Eventor API and identified by its Eventor event ID.

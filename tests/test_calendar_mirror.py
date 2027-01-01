@@ -1,9 +1,9 @@
 import pytest
 
-from google_calendar_poster.calendar_alignment import (
+from google_calendar_poster.calendar_mirror import (
     CalendarWriteError,
-    align_calendar_with_eventor,
-    plan_calendar_alignment,
+    mirror_eventor_in_calendar,
+    plan_calendar_mirror,
 )
 from google_calendar_poster.config import (
     EVENTOR_EVENT_ID_PROPERTY,
@@ -50,7 +50,7 @@ class FakeCalendar:
         self.calls.append((action, event["id"]))
 
 
-def test_alignment_updates_changed_events_deletes_stale_and_creates_new():
+def test_mirror_updates_changed_events_deletes_stale_and_creates_new():
     calendar = FakeCalendar()
     logger = FakeLogger()
     calendar_events = [
@@ -74,7 +74,7 @@ def test_alignment_updates_changed_events_deletes_stale_and_creates_new():
         {"id": "added", "summary": "Added", "start": {"date": "2026-11-03"}},
     ]
 
-    align_calendar_with_eventor(calendar, new, calendar_events, logger)
+    mirror_eventor_in_calendar(calendar, new, calendar_events, logger)
 
     assert calendar.calls == [
         ("update", "changed"),
@@ -83,7 +83,7 @@ def test_alignment_updates_changed_events_deletes_stale_and_creates_new():
     ]
 
 
-def test_calendar_alignment_plan_lists_updates_deletes_then_uploads():
+def test_calendar_mirror_plan_lists_updates_deletes_then_uploads():
     calendar_events = [
         {
             "id": "calendar-changed",
@@ -105,7 +105,7 @@ def test_calendar_alignment_plan_lists_updates_deletes_then_uploads():
         {"id": "added", "summary": "Added", "start": {"date": "2026-11-03"}},
     ]
 
-    plan = plan_calendar_alignment(eventor_events, calendar_events)
+    plan = plan_calendar_mirror(eventor_events, calendar_events)
 
     assert [
         (action.kind, action.event["id"])
@@ -117,7 +117,7 @@ def test_calendar_alignment_plan_lists_updates_deletes_then_uploads():
     ]
 
 
-def test_alignment_updates_cancelled_matching_event():
+def test_mirror_updates_cancelled_matching_event():
     calendar = FakeCalendar()
     logger = FakeLogger()
     calendar_events = [
@@ -131,12 +131,12 @@ def test_alignment_updates_cancelled_matching_event():
     ]
     new = [{"id": "42", "summary": "Same", "start": {"date": "2026-11-01"}}]
 
-    align_calendar_with_eventor(calendar, new, calendar_events, logger)
+    mirror_eventor_in_calendar(calendar, new, calendar_events, logger)
 
     assert calendar.calls == [("update", "42")]
 
 
-def test_alignment_refuses_cancelled_event_without_managed_marker():
+def test_mirror_refuses_cancelled_event_without_managed_marker():
     calendar = FakeCalendar()
     logger = FakeLogger()
     calendar_events = [
@@ -148,12 +148,12 @@ def test_alignment_refuses_cancelled_event_without_managed_marker():
     new = [{"id": "42", "summary": "Same", "start": {"date": "2026-11-01"}}]
 
     with pytest.raises(ValueError, match="unmanaged Calendar Event"):
-        align_calendar_with_eventor(calendar, new, calendar_events, logger)
+        mirror_eventor_in_calendar(calendar, new, calendar_events, logger)
 
     assert calendar.calls == []
 
 
-def test_alignment_does_not_manage_event_from_eventor_source_url_alone():
+def test_mirror_does_not_manage_event_from_eventor_source_url_alone():
     calendar = FakeCalendar()
     logger = FakeLogger()
     calendar_events = [
@@ -167,12 +167,12 @@ def test_alignment_does_not_manage_event_from_eventor_source_url_alone():
     ]
     new = [{"id": "42", "summary": "Eventor event", "start": {"date": "2026-11-01"}}]
 
-    align_calendar_with_eventor(calendar, new, calendar_events, logger)
+    mirror_eventor_in_calendar(calendar, new, calendar_events, logger)
 
     assert calendar.calls == [("upload", "42")]
 
 
-def test_alignment_refuses_url_only_event_with_matching_calendar_id():
+def test_mirror_refuses_url_only_event_with_matching_calendar_id():
     calendar = FakeCalendar()
     logger = FakeLogger()
     calendar_events = [
@@ -187,7 +187,7 @@ def test_alignment_refuses_url_only_event_with_matching_calendar_id():
     new = [{"id": "42", "summary": "Eventor event", "start": {"date": "2026-11-01"}}]
 
     with pytest.raises(ValueError, match="unmanaged Calendar Event"):
-        align_calendar_with_eventor(calendar, new, calendar_events, logger)
+        mirror_eventor_in_calendar(calendar, new, calendar_events, logger)
 
     assert calendar.calls == []
 
@@ -207,7 +207,7 @@ def test_alignment_refuses_url_only_event_with_matching_calendar_id():
         ),
     ],
 )
-def test_alignment_updates_when_only_generated_content_changes(
+def test_mirror_updates_when_only_generated_content_changes(
     field, old_value, new_value
 ):
     """Update an existing event when its generated description or location changes."""
@@ -232,7 +232,7 @@ def test_alignment_updates_when_only_generated_content_changes(
         }
     ]
 
-    align_calendar_with_eventor(calendar, new, calendar_events, logger)
+    mirror_eventor_in_calendar(calendar, new, calendar_events, logger)
 
     assert calendar.calls == [("update", "42")]
 
@@ -241,7 +241,7 @@ def test_alignment_updates_when_only_generated_content_changes(
     ("field", "value"),
     [("description", "New details"), ("location", "New map link")],
 )
-def test_alignment_updates_when_existing_payload_field_is_missing(field, value):
+def test_mirror_updates_when_existing_payload_field_is_missing(field, value):
     """Update an existing event when its stored payload lacks a generated field."""
     calendar = FakeCalendar()
     logger = FakeLogger()
@@ -263,12 +263,12 @@ def test_alignment_updates_when_existing_payload_field_is_missing(field, value):
         }
     ]
 
-    align_calendar_with_eventor(calendar, new, calendar_events, logger)
+    mirror_eventor_in_calendar(calendar, new, calendar_events, logger)
 
     assert calendar.calls == [("update", "matched")]
 
 
-def test_alignment_clears_removed_location_once():
+def test_mirror_clears_removed_location_once():
     """Clear a location Eventor no longer has, then leave the event alone."""
     existing = {
         "id": "calendar-42",
@@ -280,17 +280,17 @@ def test_alignment_clears_removed_location_once():
     }
     new = [{"id": "42", "summary": "Same", "start": {"date": "2026-11-01"}}]
 
-    plan = plan_calendar_alignment(new, [existing])
+    plan = plan_calendar_mirror(new, [existing])
 
     assert [action.kind for action in plan.actions] == ["update"]
     assert plan.actions[0].event == {**new[0], "id": "calendar-42"}
 
     # An update replaces the whole event, so the location is gone next time.
     del existing["location"]
-    assert plan_calendar_alignment(new, [existing]).actions == ()
+    assert plan_calendar_mirror(new, [existing]).actions == ()
 
 
-def test_alignment_ignores_calendar_only_fields():
+def test_mirror_ignores_calendar_only_fields():
     """Fields that Google adds do not cause updates."""
     existing = {
         "id": "42",
@@ -312,10 +312,10 @@ def test_alignment_ignores_calendar_only_fields():
         }
     ]
 
-    assert plan_calendar_alignment(new, [existing]).actions == ()
+    assert plan_calendar_mirror(new, [existing]).actions == ()
 
 
-def test_alignment_leaves_location_of_unmanaged_event():
+def test_mirror_leaves_location_of_unmanaged_event():
     """A location on an entry the program did not create is never touched."""
     existing = {
         "id": "personal",
@@ -325,10 +325,10 @@ def test_alignment_leaves_location_of_unmanaged_event():
         "status": "confirmed",
     }
 
-    assert plan_calendar_alignment([], [existing]).actions == ()
+    assert plan_calendar_mirror([], [existing]).actions == ()
 
 
-def test_alignment_dry_run_logs_changes_without_modifying_calendar():
+def test_mirror_dry_run_logs_changes_without_modifying_calendar():
     calendar = FakeCalendar()
     logger = FakeLogger()
     calendar_events = [
@@ -342,7 +342,7 @@ def test_alignment_dry_run_logs_changes_without_modifying_calendar():
     ]
     new = [{"id": "added", "summary": "Added", "start": {"date": "2026-11-02"}}]
 
-    align_calendar_with_eventor(calendar, new, calendar_events, logger, dry_run=True)
+    mirror_eventor_in_calendar(calendar, new, calendar_events, logger, dry_run=True)
 
     assert calendar.calls == []
     assert logger.messages[-2:] == [
@@ -403,7 +403,7 @@ def unchanged_eventor_events(calendar_events):
         ),
     ],
 )
-def test_alignment_only_deletes_events_that_start_after_first_day(
+def test_mirror_only_deletes_events_that_start_after_first_day(
     start, end, deleted
 ):
     calendar = FakeCalendar()
@@ -416,14 +416,14 @@ def test_alignment_only_deletes_events_that_start_after_first_day(
         "status": "confirmed",
     }
 
-    align_calendar_with_eventor(
+    mirror_eventor_in_calendar(
         calendar, [], [existing], FakeLogger(), force=True
     )
 
     assert calendar.calls == ([("delete", "calendar-42")] if deleted else [])
 
 
-def test_alignment_still_updates_old_event_returned_by_eventor():
+def test_mirror_still_updates_old_event_returned_by_eventor():
     existing = {
         "id": "calendar-42",
         **managed_properties("42"),
@@ -433,37 +433,37 @@ def test_alignment_still_updates_old_event_returned_by_eventor():
     }
     new = [{"id": "42", "summary": "New", "start": {"date": "2026-09-12"}}]
 
-    plan = plan_calendar_alignment(new, [existing])
+    plan = plan_calendar_mirror(new, [existing])
 
     assert [action.kind for action in plan.actions] == ["update"]
 
 
-def test_alignment_refuses_excessive_deletes_before_any_write():
+def test_mirror_refuses_excessive_deletes_before_any_write():
     calendar = FakeCalendar()
     calendar_events = active_managed_events(50)
     new = [{"id": "added", "summary": "Added", "start": {"date": "2026-11-02"}}]
 
     with pytest.raises(RuntimeError, match="Refusing to delete 50 of 50"):
-        align_calendar_with_eventor(calendar, new, calendar_events, FakeLogger())
+        mirror_eventor_in_calendar(calendar, new, calendar_events, FakeLogger())
 
     assert calendar.calls == []
 
 
-def test_alignment_force_applies_excessive_deletes():
+def test_mirror_force_applies_excessive_deletes():
     calendar = FakeCalendar()
 
-    align_calendar_with_eventor(
+    mirror_eventor_in_calendar(
         calendar, [], active_managed_events(50), FakeLogger(), force=True
     )
 
     assert len(calendar.calls) == 50
 
 
-def test_alignment_dry_run_warns_about_excessive_deletes_and_lists_them():
+def test_mirror_dry_run_warns_about_excessive_deletes_and_lists_them():
     calendar = FakeCalendar()
     logger = FakeLogger()
 
-    align_calendar_with_eventor(
+    mirror_eventor_in_calendar(
         calendar, [], active_managed_events(50), logger, dry_run=True
     )
 
@@ -476,23 +476,23 @@ def test_alignment_dry_run_warns_about_excessive_deletes_and_lists_them():
     ("managed", "deletes", "allowed"),
     [(50, 10, True), (50, 11, False), (5, 5, True), (6, 6, False)],
 )
-def test_alignment_delete_limit_boundaries(managed, deletes, allowed):
+def test_mirror_delete_limit_boundaries(managed, deletes, allowed):
     calendar = FakeCalendar()
     calendar_events = active_managed_events(managed)
     new = unchanged_eventor_events(calendar_events)[: managed - deletes]
 
     if allowed:
-        align_calendar_with_eventor(calendar, new, calendar_events, FakeLogger())
+        mirror_eventor_in_calendar(calendar, new, calendar_events, FakeLogger())
         assert len(calendar.calls) == deletes
     else:
         with pytest.raises(RuntimeError, match="Refusing to delete"):
-            align_calendar_with_eventor(
+            mirror_eventor_in_calendar(
                 calendar, new, calendar_events, FakeLogger()
             )
         assert calendar.calls == []
 
 
-def test_alignment_delete_limit_ignores_unmanaged_and_cancelled_events():
+def test_mirror_delete_limit_ignores_unmanaged_and_cancelled_events():
     calendar_events = active_managed_events(6)
     calendar_events.extend(
         {**event, **managed_properties(f"old-{index}"), "status": "cancelled"}
@@ -501,7 +501,7 @@ def test_alignment_delete_limit_ignores_unmanaged_and_cancelled_events():
     calendar_events.extend({"id": f"personal-{index}"} for index in range(50))
 
     with pytest.raises(RuntimeError, match="Refusing to delete 6 of 6"):
-        align_calendar_with_eventor(
+        mirror_eventor_in_calendar(
             FakeCalendar(), [], calendar_events, FakeLogger()
         )
 
@@ -530,12 +530,12 @@ def eventor_events(count):
     ]
 
 
-def test_alignment_continues_past_failures_and_reports_them_together():
+def test_mirror_continues_past_failures_and_reports_them_together():
     calendar = FailingCalendar({"0", "2"})
     logger = FakeLogger()
 
     with pytest.raises(CalendarWriteError) as raised:
-        align_calendar_with_eventor(calendar, eventor_events(4), [], logger)
+        mirror_eventor_in_calendar(calendar, eventor_events(4), [], logger)
 
     assert calendar.calls == [("upload", str(index)) for index in range(4)]
     assert str(raised.value) == (
@@ -547,12 +547,12 @@ def test_alignment_continues_past_failures_and_reports_them_together():
     assert [level for level, _ in logger.messages].count("error") == 2
 
 
-def test_alignment_stops_after_consecutive_failures():
+def test_mirror_stops_after_consecutive_failures():
     limit = MAX_CONSECUTIVE_WRITE_FAILURES
     calendar = FailingCalendar(str(index) for index in range(1, 20))
 
     with pytest.raises(CalendarWriteError) as raised:
-        align_calendar_with_eventor(
+        mirror_eventor_in_calendar(
             calendar, eventor_events(20), [], FakeLogger()
         )
 
@@ -563,7 +563,7 @@ def test_alignment_stops_after_consecutive_failures():
     )
 
 
-def test_alignment_success_resets_consecutive_failure_count():
+def test_mirror_success_resets_consecutive_failure_count():
     limit = MAX_CONSECUTIVE_WRITE_FAILURES
     count = 2 * limit
     # Everything fails except one change just before the limit is reached.
@@ -572,7 +572,7 @@ def test_alignment_success_resets_consecutive_failure_count():
     )
 
     with pytest.raises(CalendarWriteError, match=f"{count - 2} of {count} "):
-        align_calendar_with_eventor(
+        mirror_eventor_in_calendar(
             calendar, eventor_events(count), [], FakeLogger()
         )
 

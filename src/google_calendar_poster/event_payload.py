@@ -26,7 +26,7 @@ def make_packet(
     """Create a Calendar payload with plain-text details and status-aware titles.
 
     Pass None for `documents` when they could not be fetched. The payload is
-    then marked so that Calendar Alignment keeps the links already stored.
+    then marked so that the Calendar Mirror keeps the links already stored.
     """
     # Build the Google Calendar payload from Eventor fields while leaving
     # optional values out when Eventor did not provide them.

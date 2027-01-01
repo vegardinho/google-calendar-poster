@@ -89,7 +89,7 @@ class EventorClient:
         same as Eventor having none.
         """
         # Documents enrich calendar descriptions but are optional; an event
-        # should still be aligned if this secondary request fails.
+        # should still be mirrored if this secondary request fails.
         try:
             response = self.get("/events/documents", params)
         except (requests.RequestException, RuntimeError) as error:

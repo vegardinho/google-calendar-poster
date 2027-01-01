@@ -60,7 +60,7 @@ class FakeCalendarService:
 
 @pytest.mark.parametrize("dry_run", [False, True])
 @pytest.mark.parametrize("force", [False, True])
-def test_run_orchestrates_eventor_calendar_alignment(monkeypatch, dry_run, force):
+def test_run_orchestrates_eventor_calendar_mirror(monkeypatch, dry_run, force):
     """Run the application stages in order with the configured logger."""
     calls = []
     logger = FakeLogger()
@@ -80,14 +80,14 @@ def test_run_orchestrates_eventor_calendar_alignment(monkeypatch, dry_run, force
         calls.append(("get_calendar_events", calendar))
         return ["old"]
 
-    def align_calendar_with_eventor(
+    def mirror_eventor_in_calendar(
         log, calendar, new_events, calendar_events, dry_run, force
     ):
-        """Record the final Calendar Alignment step and its run options."""
+        """Record the final Calendar Mirror step and its run options."""
         assert log is logger
         calls.append(
             (
-                "align_calendar_with_eventor",
+                "mirror_eventor_in_calendar",
                 calendar,
                 new_events,
                 calendar_events,
@@ -101,8 +101,8 @@ def test_run_orchestrates_eventor_calendar_alignment(monkeypatch, dry_run, force
     monkeypatch.setattr(application, "get_calendar_events", get_calendar_events)
     monkeypatch.setattr(
         application,
-        "align_calendar_with_eventor",
-        align_calendar_with_eventor,
+        "mirror_eventor_in_calendar",
+        mirror_eventor_in_calendar,
     )
 
     application.run(logger, dry_run, force)
@@ -112,7 +112,7 @@ def test_run_orchestrates_eventor_calendar_alignment(monkeypatch, dry_run, force
         "get_events",
         ("get_calendar_events", "calendar"),
         (
-            "align_calendar_with_eventor",
+            "mirror_eventor_in_calendar",
             "calendar",
             ["new"],
             ["old"],
@@ -123,7 +123,7 @@ def test_run_orchestrates_eventor_calendar_alignment(monkeypatch, dry_run, force
     assert logger.messages == [("info", "LOG START")]
 
 
-def test_run_aligns_eventor_events_without_removing_unrelated_calendar_events(
+def test_run_mirrors_eventor_events_without_removing_unrelated_calendar_events(
     monkeypatch,
 ):
     def calendar_event(
@@ -195,7 +195,7 @@ def test_run_aligns_eventor_events_without_removing_unrelated_calendar_events(
             private_marker=True,
         ),
     ]
-    logger = logging.getLogger("test-calendar-alignment")
+    logger = logging.getLogger("test-calendar-mirror")
     monkeypatch.setattr(
         application,
         "setup",
@@ -239,7 +239,7 @@ def test_run_refuses_to_overwrite_unmanaged_calendar_event_with_matching_id(
             "url": EVENTOR_EVENT_URL.format("collision"),
         },
     }
-    logger = logging.getLogger("test-calendar-alignment-collision")
+    logger = logging.getLogger("test-calendar-mirror-collision")
     monkeypatch.setattr(
         application,
         "setup",
@@ -364,7 +364,7 @@ def test_failed_calendar_change_sends_one_email_after_the_other_changes():
 
     application.run_with_error_reporting(
         logger,
-        lambda: application.align_calendar_with_eventor(
+        lambda: application.mirror_eventor_in_calendar(
             logger, service, events, []
         ),
         lambda *args: emails.append(args),

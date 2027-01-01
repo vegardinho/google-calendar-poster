@@ -51,17 +51,17 @@ log = retrieve_logger()
 
 
 def main(dry_run: bool = False, force: bool = False) -> None:
-    """Run one Calendar Alignment cycle."""
+    """Run one Calendar Mirror cycle."""
     application.run(log, dry_run, force)
 
 
 def cli() -> None:
-    """Parse command-line options and run one Calendar Alignment cycle."""
+    """Parse command-line options and run one Calendar Mirror cycle."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="List Calendar Alignment changes without modifying Google Calendar.",
+        help="List Calendar Mirror changes without modifying Google Calendar.",
     )
     parser.add_argument(
         "--force",
