@@ -123,6 +123,9 @@ The tests do not contact Eventor or Google Calendar. They use fake HTTP
 sessions, Calendar services, loggers, and email handlers so they are safe to
 run repeatedly and do not modify real events.
 
+GitHub Actions runs the same suite on every pull request
+(`.github/workflows/tests.yml`).
+
 Current coverage is split across:
 
 - `tests/test_eventor_client.py`: Eventor XML/JSON parsing, transient HTTP
