@@ -342,3 +342,39 @@ def test_run_with_error_reporting_surfaces_dry_run_failure_without_email():
 
     assert logger.messages == [("exception", "Run failed")]
     assert emails == []
+
+
+def test_failed_calendar_change_sends_one_email_after_the_other_changes():
+    """Report a failed write by email without an uncaught error or lost writes."""
+    service = FakeCalendarService([])
+    insert = service.api.insert
+
+    def failing_insert(**kwargs):
+        if kwargs["body"]["id"] == "1":
+            raise OSError("connection lost")
+        return insert(**kwargs)
+
+    service.api.insert = failing_insert
+    logger = logging.getLogger("test-failed-calendar-change")
+    events = [
+        {"id": str(index), "summary": "Event", "start": {"date": "2026-11-01"}}
+        for index in range(3)
+    ]
+    emails = []
+
+    application.run_with_error_reporting(
+        logger,
+        lambda: application.align_calendar_with_eventor(
+            logger, service, events, []
+        ),
+        lambda *args: emails.append(args),
+        "recipient@example.test",
+        "errors.out",
+        "info.log",
+        "cli.py",
+    )
+
+    assert service.api.writes == [("upload", "0"), ("upload", "2")]
+    assert len(emails) == 1
+    assert "1 of 3 Calendar changes failed" in str(emails[0][0])
+    assert "connection lost" in str(emails[0][0])

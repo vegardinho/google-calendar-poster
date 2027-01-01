@@ -65,6 +65,11 @@ Calendar Events (five deletions are always allowed). The limits are set in
 uv run google-calendar-poster --force
 ```
 
+If a single change to Google Calendar fails, the run carries on with the rest
+and reports all failures together at the end. It stops early after five failures
+in a row, since that usually means Google or the login is broken. The next run
+tries the missing changes again.
+
 Errors caught during a normal run are logged and reported by the program's own
 email, and the command exits with status 0. This is deliberate: cron should
 only send its own email for errors the program did not catch.
@@ -122,7 +127,7 @@ Current coverage is split across:
   and bounded rate-limit retries.
 - `tests/test_calendar_alignment.py`: event updates (including description and
   location changes and missing stored fields), stale-event removals, new event
-  creation, cancelled events, and dry-run behavior.
+  creation, cancelled events, failed changes, and dry-run behavior.
 - `tests/test_application.py`: application orchestration and success/failure
   email handling.
 - `tests/test_event_workflow.py`: schema-aware date parsing, plain-text links

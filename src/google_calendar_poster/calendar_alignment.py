@@ -6,6 +6,7 @@ from typing import Any, Literal
 from .config import (
     ALWAYS_ALLOWED_DELETES,
     EVENTOR_EVENT_ID_PROPERTY,
+    MAX_CONSECUTIVE_WRITE_FAILURES,
     MAX_DELETE_FRACTION,
 )
 from .models import CalendarEvent
@@ -18,6 +19,10 @@ ActionKind = Literal["update", "delete", "upload"]
 class CalendarAction:
     kind: ActionKind
     event: dict[str, object]
+
+
+class CalendarWriteError(RuntimeError):
+    """Raised after a run in which one or more Calendar changes failed."""
 
 
 @dataclass(frozen=True)
@@ -130,6 +135,49 @@ def _excessive_deletes_message(
     )
 
 
+def _apply_plan(
+    calendar: Any, plan: CalendarAlignmentPlan, logger: logging.Logger
+) -> None:
+    """Apply every change, then report all failures together.
+
+    One failed change does not hold back the rest. Several failures in a row
+    end the run early. The next run plans the missing changes again.
+    """
+    failures: list[str] = []
+    first_error: Exception | None = None
+    consecutive_failures = 0
+    not_attempted = 0
+    for position, action in enumerate(plan.actions, start=1):
+        try:
+            calendar.post_event(action.event, action.kind)
+        except Exception as error:
+            failure = (
+                f'{action.kind} "{action.event.get("summary")}" '
+                f'({action.event.get("id")}): {type(error).__name__}: {error}'
+            )
+            logger.error(f"Calendar change failed: {failure}", exc_info=error)
+            failures.append(failure)
+            first_error = first_error or error
+            consecutive_failures += 1
+            if consecutive_failures >= MAX_CONSECUTIVE_WRITE_FAILURES:
+                not_attempted = len(plan.actions) - position
+                break
+        else:
+            consecutive_failures = 0
+    if not failures:
+        return
+
+    message = f"{len(failures)} of {len(plan.actions)} Calendar changes failed"
+    if not_attempted:
+        message += (
+            f"; stopped after {consecutive_failures} failures in a row, "
+            f"{not_attempted} changes not attempted"
+        )
+    raise CalendarWriteError(
+        "\n- ".join([f"{message}:", *failures])
+    ) from first_error
+
+
 def align_calendar_with_eventor(
     calendar: Any,
     new_events: Sequence[CalendarEvent],
@@ -142,6 +190,7 @@ def align_calendar_with_eventor(
 
     Nothing is written when the plan exceeds the delete limit, unless `force`
     is set. A dry-run still lists the changes and warns about the limit.
+    Failed changes are collected and raised together as a CalendarWriteError.
     """
     plan = plan_calendar_alignment(new_events, calendar_events)
     if not force:
@@ -151,11 +200,11 @@ def align_calendar_with_eventor(
         if message:
             logger.warning(f"[dry-run] A normal run would stop: {message}")
     logger.info("Aligning Calendar with Eventor")
+    if not dry_run:
+        _apply_plan(calendar, plan, logger)
+        return
     for action in plan.actions:
-        if dry_run:
-            logger.info(
-                f'[dry-run] Would {action.kind} event '
-                f'"{action.event["summary"]}" ({action.event["id"]})'
-            )
-        else:
-            calendar.post_event(action.event, action.kind)
+        logger.info(
+            f'[dry-run] Would {action.kind} event '
+            f'"{action.event["summary"]}" ({action.event["id"]})'
+        )
