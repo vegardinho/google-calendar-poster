@@ -12,7 +12,6 @@ dependencies = [
     "google-api-python-client",
     "google-auth-oauthlib",
     "ics",
-    "keyring",
     "pyyaml",
     "requests",
     "python-tools",
@@ -27,4 +26,4 @@ dev = [
 ]
 
 [tool.uv.sources]
-python-tools = { git = "https://github.com/vegardinho/python-tools.git", rev = "8685103f3eac45fbd5321950b28744849a9b2b44" }
+python-tools = { git = "https://github.com/vegardinho/python-tools.git", rev = "c575a7b7d82f439d25d2fb143e0203099d7f840c" }

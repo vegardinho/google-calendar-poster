@@ -28,6 +28,30 @@ def test_iter_elements_rejects_invalid_xml_and_json():
         list(iter_elements(response))
 
 
+@pytest.mark.parametrize("payload", [{"error": "x"}, {"EventList": None}, "down"])
+def test_iter_elements_rejects_json_without_event_list(payload):
+    response = SimpleNamespace(content=b"not xml", json=lambda: payload)
+
+    with pytest.raises(RuntimeError, match="without an event list"):
+        iter_elements(response)
+
+
+def test_iter_elements_rejects_xml_that_is_not_an_event_list():
+    """A maintenance page must not be mistaken for an empty event list."""
+    response = SimpleNamespace(
+        content=b"<html><body><p>Maintenance</p></body></html>"
+    )
+
+    with pytest.raises(RuntimeError, match="<html> instead of an EventList"):
+        iter_elements(response)
+
+
+def test_iter_elements_accepts_empty_event_list():
+    response = SimpleNamespace(content=b'<EventList xmlns="urn:eventor" />')
+
+    assert list(iter_elements(response)) == []
+
+
 def test_get_retries_transient_http_errors():
     failed = requests.Response()
     failed.status_code = 503

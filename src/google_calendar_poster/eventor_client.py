@@ -154,7 +154,11 @@ def load_api_key() -> str:
 def iter_elements(
     response: requests.Response,
 ) -> Iterator[tuple[str, ET.Element | dict[str, Any]]]:
-    """Parse an EventList response from Eventor's XML or JSON formats."""
+    """Parse an EventList response from Eventor's XML or JSON formats.
+
+    Anything other than an event list is rejected. Treating it as empty would
+    make every Managed Calendar Event look stale.
+    """
     try:
         root = ET.fromstring(response.content)
     except ET.ParseError:
@@ -165,9 +169,11 @@ def iter_elements(
         if isinstance(payload, list):
             items = payload
         elif isinstance(payload, dict):
-            items = payload.get("Events", payload.get("EventList", []))
+            items = payload.get("Events", payload.get("EventList"))
         else:
-            items = []
+            items = None
+        if not isinstance(items, list):
+            raise RuntimeError("Eventor API returned JSON without an event list")
         return (
             (str(item.get("EventId") or item.get("Id")), item)
             for item in items
@@ -175,12 +181,17 @@ def iter_elements(
 
     # Eventor responses are normally an EventList, but accepting a single
     # Event makes the parser tolerant of direct/test responses as well.
-    if local_name(root.tag) == "Event":
+    root_name = local_name(root.tag)
+    if root_name == "Event":
         elements = (root,)
-    else:
+    elif root_name == "EventList":
         elements = (
             element for element in root
             if local_name(element.tag) == "Event"
+        )
+    else:
+        raise RuntimeError(
+            f"Eventor API returned <{root_name}> instead of an EventList"
         )
     return (
         (text(element, "EventId") or text(element, "Id"), element)

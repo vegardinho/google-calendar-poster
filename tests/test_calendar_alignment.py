@@ -281,3 +281,95 @@ def test_alignment_dry_run_logs_changes_without_modifying_calendar():
         ("info", '[dry-run] Would delete event "Removed" (removed)'),
         ("info", '[dry-run] Would upload event "Added" (added)'),
     ]
+
+
+def active_managed_events(count):
+    return [
+        {
+            "id": f"calendar-{index}",
+            **managed_properties(str(index)),
+            "summary": f"Event {index}",
+            "start": {"date": "2026-11-01"},
+            "status": "confirmed",
+        }
+        for index in range(count)
+    ]
+
+
+def unchanged_eventor_events(calendar_events):
+    return [
+        {
+            "id": str(index),
+            "summary": event["summary"],
+            "start": event["start"],
+        }
+        for index, event in enumerate(calendar_events)
+    ]
+
+
+def test_alignment_refuses_excessive_deletes_before_any_write():
+    calendar = FakeCalendar()
+    calendar_events = active_managed_events(50)
+    new = [{"id": "added", "summary": "Added", "start": {"date": "2026-11-02"}}]
+
+    with pytest.raises(RuntimeError, match="Refusing to delete 50 of 50"):
+        align_calendar_with_eventor(calendar, new, calendar_events, FakeLogger())
+
+    assert calendar.calls == []
+
+
+def test_alignment_force_applies_excessive_deletes():
+    calendar = FakeCalendar()
+
+    align_calendar_with_eventor(
+        calendar, [], active_managed_events(50), FakeLogger(), force=True
+    )
+
+    assert len(calendar.calls) == 50
+
+
+def test_alignment_dry_run_warns_about_excessive_deletes_and_lists_them():
+    calendar = FakeCalendar()
+    logger = FakeLogger()
+
+    align_calendar_with_eventor(
+        calendar, [], active_managed_events(50), logger, dry_run=True
+    )
+
+    assert calendar.calls == []
+    assert [level for level, _ in logger.messages].count("warning") == 1
+    assert sum("Would delete" in message for _, message in logger.messages) == 50
+
+
+@pytest.mark.parametrize(
+    ("managed", "deletes", "allowed"),
+    [(50, 10, True), (50, 11, False), (5, 5, True), (6, 6, False)],
+)
+def test_alignment_delete_limit_boundaries(managed, deletes, allowed):
+    calendar = FakeCalendar()
+    calendar_events = active_managed_events(managed)
+    new = unchanged_eventor_events(calendar_events)[: managed - deletes]
+
+    if allowed:
+        align_calendar_with_eventor(calendar, new, calendar_events, FakeLogger())
+        assert len(calendar.calls) == deletes
+    else:
+        with pytest.raises(RuntimeError, match="Refusing to delete"):
+            align_calendar_with_eventor(
+                calendar, new, calendar_events, FakeLogger()
+            )
+        assert calendar.calls == []
+
+
+def test_alignment_delete_limit_ignores_unmanaged_and_cancelled_events():
+    calendar_events = active_managed_events(6)
+    calendar_events.extend(
+        {**event, **managed_properties(f"old-{index}"), "status": "cancelled"}
+        for index, event in enumerate(active_managed_events(50))
+    )
+    calendar_events.extend({"id": f"personal-{index}"} for index in range(50))
+
+    with pytest.raises(RuntimeError, match="Refusing to delete 6 of 6"):
+        align_calendar_with_eventor(
+            FakeCalendar(), [], calendar_events, FakeLogger()
+        )

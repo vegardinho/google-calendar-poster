@@ -3,7 +3,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from .config import EVENTOR_EVENT_ID_PROPERTY
+from .config import (
+    ALWAYS_ALLOWED_DELETES,
+    EVENTOR_EVENT_ID_PROPERTY,
+    MAX_DELETE_FRACTION,
+)
 from .models import CalendarEvent
 
 
@@ -106,15 +110,46 @@ def plan_calendar_alignment(
     return CalendarAlignmentPlan(tuple(actions))
 
 
+def _excessive_deletes_message(
+    plan: CalendarAlignmentPlan,
+    calendar_events: Sequence[dict[str, object]],
+) -> str | None:
+    """Describe why the plan deletes too much, or return None when it is fine."""
+    deletes = sum(action.kind == "delete" for action in plan.actions)
+    active_managed = sum(
+        _eventor_id_for_calendar_event(event) is not None
+        and event.get("status") != "cancelled"
+        for event in calendar_events
+    )
+    if deletes <= max(ALWAYS_ALLOWED_DELETES, active_managed * MAX_DELETE_FRACTION):
+        return None
+    return (
+        f"Refusing to delete {deletes} of {active_managed} Managed Calendar "
+        "Events; Eventor may have returned incomplete data. Review with "
+        "--dry-run, then use --force if the deletions are correct"
+    )
+
+
 def align_calendar_with_eventor(
     calendar: Any,
     new_events: Sequence[CalendarEvent],
     calendar_events: Sequence[dict[str, object]],
     logger: logging.Logger,
     dry_run: bool = False,
+    force: bool = False,
 ) -> None:
-    """Plan and apply Calendar Alignment, or describe it in dry-run mode."""
+    """Plan and apply Calendar Alignment, or describe it in dry-run mode.
+
+    Nothing is written when the plan exceeds the delete limit, unless `force`
+    is set. A dry-run still lists the changes and warns about the limit.
+    """
     plan = plan_calendar_alignment(new_events, calendar_events)
+    if not force:
+        message = _excessive_deletes_message(plan, calendar_events)
+        if message and not dry_run:
+            raise RuntimeError(message)
+        if message:
+            logger.warning(f"[dry-run] A normal run would stop: {message}")
     logger.info("Aligning Calendar with Eventor")
     for action in plan.actions:
         if dry_run:

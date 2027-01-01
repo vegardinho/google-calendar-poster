@@ -35,7 +35,6 @@ def _env_value(name: str, default: str) -> str:
 
 EMAIL_ERR_FILE = os.path.join(STATE_DIR, "email_err.out")
 GOOGLE_CREDENTIALS_FILE = os.path.join(CONFIG_DIR, "credentials.json")
-EMAIL_PASSWORD_FILE = os.path.join(CONFIG_DIR, ".email_pwd")
 GOOGLE_TOKEN_FILE = os.path.join(STATE_DIR, "token.pickle")
 SUCCESS_FILE = os.path.join(STATE_DIR, "success.out")
 EVENTOR_API_URL = "https://eventor.orientering.no/api"
@@ -68,6 +67,11 @@ EVENTOR_EVENT_QUERIES = (
 MONTHS_FWD = 12
 MONTHS_BACK = 2
 MAX_EVENT_DURATION_DAYS = 7
+# Refuse a run that would delete more than this share of the active Managed
+# Calendar Events. A few deletions are always allowed so that a small calendar
+# does not trip the limit during normal use.
+MAX_DELETE_FRACTION = 0.2
+ALWAYS_ALLOWED_DELETES = 5
 TODAY = arrow.now()
 START_DATE = TODAY.shift(months=-MONTHS_BACK)
 END_DATE = TODAY.shift(months=+MONTHS_FWD)
@@ -75,6 +79,12 @@ END_DATE = TODAY.shift(months=+MONTHS_FWD)
 # The .env value is useful for a shared calendar; "primary" keeps local setup
 # working when no project-specific calendar has been configured.
 CALENDAR_ID = _env_value("CALENDAR_ID", "primary")
+
+# Gmail address that error emails are sent from and to.
+EMAIL_ADDRESS = _env_value("EMAIL_ADDRESS", "")
+
+# Gmail app password for EMAIL_ADDRESS.
+EMAIL_PASSWORD = _env_value("EMAIL_PASSWORD", "")
 
 TIMEZONE = "Europe/Oslo"
 T_FORMAT = "YYYY-MM-DDTHH:mm:ssZZ"
@@ -84,4 +94,3 @@ CRITICAL_LOG_FILE = os.path.join(LOG_DIR, "critical.log")
 ERR_LOG_FILE = os.path.join(LOG_DIR, "err.log")
 INFO_LOG_FILE = os.path.join(LOG_DIR, "info.log")
 DEBUG_LOG_FILE = os.path.join(LOG_DIR, "all.log")
-ERR_EMAIL = "landsverk.vegard@gmail.com"

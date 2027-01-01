@@ -11,9 +11,9 @@ from . import application
 from .application import run_with_error_reporting
 from .config import (
     DEBUG_LOG_FILE,
+    EMAIL_ADDRESS,
     EMAIL_ERR_FILE,
-    EMAIL_PASSWORD_FILE,
-    ERR_EMAIL,
+    EMAIL_PASSWORD,
     ERR_LOG_FILE,
     INFO_LOG_FILE,
 )
@@ -50,9 +50,9 @@ def retrieve_logger() -> logging.Logger:
 log = retrieve_logger()
 
 
-def main(dry_run: bool = False) -> None:
+def main(dry_run: bool = False, force: bool = False) -> None:
     """Run one Calendar Alignment cycle."""
-    application.run(log, dry_run)
+    application.run(log, dry_run, force)
 
 
 def cli() -> None:
@@ -63,12 +63,20 @@ def cli() -> None:
         action="store_true",
         help="List Calendar Alignment changes without modifying Google Calendar.",
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Apply the changes even when they exceed the delete limit.",
+    )
     args = parser.parse_args()
+    if not args.dry_run and not (EMAIL_ADDRESS and EMAIL_PASSWORD):
+        # Without both settings, a failed run could not be reported.
+        parser.error("set EMAIL_ADDRESS and EMAIL_PASSWORD in config/.env")
     run_with_error_reporting(
         log,
-        lambda: main(args.dry_run),
-        partial(email_errors, pwd_file=EMAIL_PASSWORD_FILE),
-        ERR_EMAIL,
+        lambda: main(args.dry_run, args.force),
+        partial(email_errors, password=EMAIL_PASSWORD),
+        EMAIL_ADDRESS,
         EMAIL_ERR_FILE,
         INFO_LOG_FILE,
         __file__,
