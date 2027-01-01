@@ -1,4 +1,4 @@
-"""Document links across Eventor fetching and Calendar Alignment."""
+"""Document links across Eventor fetching and Calendar Mirror."""
 
 import logging
 
@@ -6,7 +6,7 @@ import pytest
 import requests
 
 from google_calendar_poster import application
-from google_calendar_poster.calendar_alignment import plan_calendar_alignment
+from google_calendar_poster.calendar_mirror import plan_calendar_mirror
 from google_calendar_poster.eventor_client import EventorClient
 
 
@@ -69,20 +69,20 @@ def fetch(monkeypatch):
 
 def stored(events):
     """Return the Calendar Events that result from uploading the given events."""
-    return [action.event for action in plan_calendar_alignment(events, []).actions]
+    return [action.event for action in plan_calendar_mirror(events, []).actions]
 
 
 def test_unavailable_documents_leave_stored_links_alone(fetch):
     calendar = stored(fetch(DOCUMENTS))
     assert LINK in calendar[0]["description"]
 
-    assert plan_calendar_alignment(fetch(UNAVAILABLE), calendar).actions == ()
+    assert plan_calendar_mirror(fetch(UNAVAILABLE), calendar).actions == ()
 
 
 def test_unavailable_documents_keep_links_while_other_changes_apply(fetch):
     calendar = stored(fetch(DOCUMENTS))
 
-    (action,) = plan_calendar_alignment(
+    (action,) = plan_calendar_mirror(
         fetch(UNAVAILABLE, organizer="Porsgrunn OL"), calendar
     ).actions
 
@@ -98,7 +98,7 @@ def test_unavailable_documents_keep_links_while_other_changes_apply(fetch):
 def test_documents_removed_in_eventor_are_removed_from_calendar(fetch):
     calendar = stored(fetch(DOCUMENTS))
 
-    (action,) = plan_calendar_alignment(fetch(NO_DOCUMENTS), calendar).actions
+    (action,) = plan_calendar_mirror(fetch(NO_DOCUMENTS), calendar).actions
 
     assert LINK not in action.event["description"]
 
@@ -109,7 +109,7 @@ def test_documents_removed_in_eventor_are_removed_from_calendar(fetch):
 def test_one_successful_query_is_enough_to_know_the_documents(fetch, bodies):
     calendar = stored(fetch(DOCUMENTS))
 
-    (action,) = plan_calendar_alignment(fetch(*bodies), calendar).actions
+    (action,) = plan_calendar_mirror(fetch(*bodies), calendar).actions
 
     assert LINK not in action.event["description"]
 
@@ -118,14 +118,14 @@ def test_description_edited_in_google_is_kept_while_documents_are_unavailable(fe
     calendar = stored(fetch(DOCUMENTS))
     calendar[0]["description"] = 'Lenke: <a href="https://example.test/x">x</a>'
 
-    assert plan_calendar_alignment(fetch(UNAVAILABLE), calendar).actions == ()
+    assert plan_calendar_mirror(fetch(UNAVAILABLE), calendar).actions == ()
 
 
 def test_missing_description_is_filled_in_while_documents_are_unavailable(fetch):
     calendar = stored(fetch(DOCUMENTS))
     del calendar[0]["description"]
 
-    (action,) = plan_calendar_alignment(fetch(UNAVAILABLE), calendar).actions
+    (action,) = plan_calendar_mirror(fetch(UNAVAILABLE), calendar).actions
 
     assert "Arrangementslenke:" in action.event["description"]
 

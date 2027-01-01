@@ -462,7 +462,7 @@ def test_query_configuration_covers_requested_event_sources():
     )
 
 
-def test_calendar_alignment_updates_matching_and_creates_new_event():
+def test_calendar_mirror_updates_matching_and_creates_new_event():
     """Update matching Eventor Events and delete stale managed Calendar Events."""
     calls = []
 
@@ -512,7 +512,7 @@ def test_calendar_alignment_updates_matching_and_creates_new_event():
         "status": "confirmed",
     }
 
-    application.align_calendar_with_eventor(
+    application.mirror_eventor_in_calendar(
         logging.getLogger("test-event-workflow"),
         service,
         [new],

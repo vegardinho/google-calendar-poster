@@ -5,8 +5,8 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from .calendar_client import CalendarClient
-from .calendar_alignment import (
-    align_calendar_with_eventor as _align_calendar_with_eventor,
+from .calendar_mirror import (
+    mirror_eventor_in_calendar as _mirror_eventor_in_calendar,
 )
 from .config import END_DATE, EVENTOR_EVENT_QUERIES, START_DATE
 from .event_payload import make_packet, organizer_ids, should_include_event
@@ -19,13 +19,13 @@ def run(
     dry_run: bool = False,
     force: bool = False,
 ) -> None:
-    """Fetch Eventor events and align their Calendar Events."""
+    """Fetch Eventor events and mirror them in Google Calendar."""
     log.info("LOG START")
     atexit.register(_log_end, log)
     calendar = setup(log)
     new_events = get_events(log)
     calendar_events = get_calendar_events(log, calendar)
-    align_calendar_with_eventor(
+    mirror_eventor_in_calendar(
         log, calendar, new_events, calendar_events, dry_run, force
     )
 
@@ -45,7 +45,7 @@ def post_event(
     _calendar_client(log, service).post_event(event, action)
 
 
-def align_calendar_with_eventor(
+def mirror_eventor_in_calendar(
     log: logging.Logger,
     service: Any,
     new_events: Sequence[CalendarEvent],
@@ -53,8 +53,8 @@ def align_calendar_with_eventor(
     dry_run: bool = False,
     force: bool = False,
 ) -> None:
-    """Align fetched Eventor events with existing managed Calendar Events."""
-    _align_calendar_with_eventor(
+    """Mirror fetched Eventor events in managed Calendar Events."""
+    _mirror_eventor_in_calendar(
         _calendar_client(log, service),
         new_events,
         calendar_events,
@@ -86,7 +86,7 @@ def get_events(log: logging.Logger) -> list[CalendarEvent]:
     documents_known_for = set()
     for query in EVENTOR_EVENT_QUERIES:
         # Several queries intentionally overlap; retain the first occurrence
-        # so each Eventor event is aligned only once.
+        # so each Eventor event is mirrored only once.
         params = {**date_params, **query}
         params.pop("name", None)
         log.info("Loading Eventor query: %s", query["name"])
