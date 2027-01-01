@@ -82,6 +82,8 @@ def get_events(log: logging.Logger) -> list[CalendarEvent]:
 
     events_by_id = {}
     documents_by_event_id = {}
+    # Events from at least one query whose documents were fetched.
+    documents_known_for = set()
     for query in EVENTOR_EVENT_QUERIES:
         # Several queries intentionally overlap; retain the first occurrence
         # so each Eventor event is aligned only once.
@@ -90,11 +92,13 @@ def get_events(log: logging.Logger) -> list[CalendarEvent]:
         log.info("Loading Eventor query: %s", query["name"])
         events_response = client.get("/events", params)
         documents = client.get_documents(params)
-        documents_by_event_id.update(documents)
+        documents_by_event_id.update(documents or {})
         for event_id, event in client.iter_events(events_response):
             if not should_include_event(event, logger=log):
                 continue
             events_by_id.setdefault(event_id, event)
+            if documents is not None:
+                documents_known_for.add(event_id)
 
     # Convert only after all queries are merged, so document lookups and
     # deduplication are completed before calendar payloads are built.
@@ -107,7 +111,9 @@ def get_events(log: logging.Logger) -> list[CalendarEvent]:
     events = [
         make_packet(
             event,
-            documents_by_event_id.get(event_id, []),
+            documents_by_event_id.get(
+                event_id, [] if event_id in documents_known_for else None
+            ),
             organizations_by_id,
         )
         for event_id, event in events_by_id.items()

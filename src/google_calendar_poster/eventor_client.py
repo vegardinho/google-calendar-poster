@@ -80,20 +80,27 @@ class EventorClient:
             self.sleep(delay)
         raise RuntimeError(f"Eventor request failed unexpectedly: {path}")
 
-    def get_documents(self, params: dict[str, str]) -> dict[str, list[tuple[str, str]]]:
-        """Fetch optional event documents and group links by event ID."""
+    def get_documents(
+        self, params: dict[str, str]
+    ) -> dict[str, list[tuple[str, str]]] | None:
+        """Fetch optional event documents and group links by event ID.
+
+        Return None when the documents could not be fetched, which is not the
+        same as Eventor having none.
+        """
         # Documents enrich calendar descriptions but are optional; an event
         # should still be aligned if this secondary request fails.
         try:
             response = self.get("/events/documents", params)
-        except requests.RequestException as error:
+        except (requests.RequestException, RuntimeError) as error:
+            # get() raises RuntimeError for an empty response.
             self.logger.warning("Could not load optional Eventor documents: %s", error)
-            return {}
+            return None
         try:
             root = ET.fromstring(response.content)
         except ET.ParseError as error:
             self.logger.warning("Could not parse optional Eventor documents: %s", error)
-            return {}
+            return None
 
         documents: dict[str, list[tuple[str, str]]] = {}
         for document in root.iter():
@@ -105,6 +112,15 @@ class EventorClient:
                 documents.setdefault(event_id, []).append(
                     (text(document, "Name") or "Eventor document", url)
                 )
+        root_name = local_name(root.tag)
+        if not documents and root_name != "DocumentList":
+            # Such as a maintenance page, which says nothing about documents.
+            self.logger.warning(
+                "Could not load optional Eventor documents: "
+                "got <%s> instead of a DocumentList",
+                root_name,
+            )
+            return None
         return documents
 
     def get_organization_names(
