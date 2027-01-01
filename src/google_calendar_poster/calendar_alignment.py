@@ -13,6 +13,9 @@ from .models import CalendarEvent
 
 ActionKind = Literal["update", "delete", "upload"]
 
+# Payload fields that are left out when Eventor has no value for them.
+OPTIONAL_EVENT_FIELDS = ("location",)
+
 
 @dataclass(frozen=True)
 class CalendarAction:
@@ -80,21 +83,24 @@ def plan_calendar_alignment(
         if managed_event is not None:
             aligned_eventor_ids.add(eventor_id)
             calendar_id, existing_event = managed_event
-            for field in new_event:
-                if field == "id":
-                    continue
-                if (
+            if (
+                existing_event.get("status") == "cancelled"
+                or any(
                     field not in existing_event
-                    or new_event[field] != existing_event[field]
-                    or existing_event.get("status") == "cancelled"
-                ):
-                    actions.append(
-                        CalendarAction(
-                            "update",
-                            {**new_event, "id": calendar_id},
-                        )
-                    )
-                    break
+                    or value != existing_event[field]
+                    for field, value in new_event.items()
+                    if field != "id"
+                )
+                # Eventor may have removed an optional field. The update
+                # replaces the whole Calendar Event, so leaving it out clears it.
+                or any(
+                    existing_event.get(field) and field not in new_event
+                    for field in OPTIONAL_EVENT_FIELDS
+                )
+            ):
+                actions.append(
+                    CalendarAction("update", {**new_event, "id": calendar_id})
+                )
 
     # Managed Calendar Events absent from Eventor are stale, except events
     # already marked cancelled by Calendar.

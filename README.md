@@ -121,8 +121,8 @@ Current coverage is split across:
 - `tests/test_calendar_client.py`: Google Calendar pagination, event insertion,
   and bounded rate-limit retries.
 - `tests/test_calendar_alignment.py`: event updates (including description and
-  location changes and missing stored fields), stale-event removals, new event
-  creation, cancelled events, and dry-run behavior.
+  location changes, removed locations, and missing stored fields), stale-event
+  removals, new event creation, cancelled events, and dry-run behavior.
 - `tests/test_application.py`: application orchestration and success/failure
   email handling.
 - `tests/test_event_workflow.py`: schema-aware date parsing, plain-text links
