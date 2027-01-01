@@ -18,7 +18,7 @@ A Google Calendar entry within the configured calendar.
 A **Calendar Event** that Google Calendar Poster creates or adopts to represent an **Eventor Event**.
 
 **Stale Calendar Event**:
-A **Managed Calendar Event** whose **Eventor Event** is absent or no longer eligible to appear in the Calendar.
+A **Managed Calendar Event** whose **Eventor Event** is absent or no longer eligible to appear in the Calendar. A **Calendar Event** that started on or before the first day fetched from Eventor is never stale.
 
 **Cancelled Eventor Event**:
 A **Eventor Event** that remains visible in Eventor with cancelled status and is represented in Google Calendar with an `[AVLYST]` title prefix.
