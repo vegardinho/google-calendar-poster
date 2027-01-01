@@ -22,7 +22,10 @@ def parse_event_time(value: str | None) -> Arrow | None:
 
 
 def event_times(event: Any) -> tuple[Arrow, Arrow]:
-    """Return normalized start and finish times, including missing-end defaults."""
+    """Return normalized start and finish times, including missing-end defaults.
+
+    As in Eventor, the finish of an all-day event is midnight on its last day.
+    """
     if isinstance(event, dict):
         event_id = str(event.get("EventId") or event.get("Id") or "")
     else:
@@ -34,7 +37,7 @@ def event_times(event: Any) -> tuple[Arrow, Arrow]:
     # Eventor can omit the finish date. Use a sensible duration based on
     # whether the event has a date-only or timed start.
     if end is None:
-        end = start.shift(days=1) if start.hour == 0 else start.shift(hours=4)
+        end = start if start.hour == 0 else start.shift(hours=4)
     return start, end
 
 
@@ -64,7 +67,13 @@ def get_time_format(start: Arrow | None, end: Arrow | None) -> list[dict[str, st
     # Google Calendar uses date fields for all-day events and dateTime fields
     # for events with a clock time.
     if start.hour == end.hour == 0:
-        return [{"date": start.format(D_FORMAT)}, {"date": end.format(D_FORMAT)}]
+        # Eventor gives the last day of the event, while Google expects the day
+        # after it.
+        google_end = end.shift(days=1)
+        return [
+            {"date": start.format(D_FORMAT)},
+            {"date": google_end.format(D_FORMAT)},
+        ]
     return [
         {"dateTime": start.format(T_FORMAT), "timeZone": TIMEZONE},
         {"dateTime": end.format(T_FORMAT), "timeZone": TIMEZONE},

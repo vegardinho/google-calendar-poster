@@ -48,18 +48,31 @@ def test_event_times_treats_schema_clock_as_local_time():
     assert end.format("YYYY-MM-DDTHH:mm:ssZZ") == "2026-11-02T14:00:00+01:00"
 
 
-def test_date_only_event_becomes_all_day_calendar_event():
+@pytest.mark.parametrize("clock", ("", "<Clock>00:00:00</Clock>"))
+@pytest.mark.parametrize(
+    ("start_date", "finish_date", "google_end"),
+    (
+        ("2027-09-02", "2027-09-02", "2027-09-03"),
+        ("2027-07-01", "2027-07-04", "2027-07-05"),
+        # Norwegian clocks change on 2027-03-28.
+        ("2027-03-27", "2027-03-28", "2027-03-29"),
+    ),
+)
+def test_all_day_event_includes_its_last_day(
+    clock, start_date, finish_date, google_end
+):
+    """Eventor gives the last day; Google expects the day after it."""
     event = next(
         iter(
             eventor_client.iter_elements(
                 response(
-                    """\
+                    f"""\
 <EventList xmlns="urn:eventor">
   <Event>
     <EventId>43</EventId>
-    <Name>Date-only event</Name>
-    <StartDate><Date>2026-11-01</Date></StartDate>
-    <FinishDate><Date>2026-11-02</Date></FinishDate>
+    <Name>All-day event</Name>
+    <StartDate><Date>{start_date}</Date>{clock}</StartDate>
+    <FinishDate><Date>{finish_date}</Date>{clock}</FinishDate>
   </Event>
 </EventList>
 """
@@ -70,8 +83,8 @@ def test_date_only_event_becomes_all_day_calendar_event():
 
     packet = event_payload.make_packet(event, [])
 
-    assert packet["start"] == {"date": "2026-11-01"}
-    assert packet["end"] == {"date": "2026-11-02"}
+    assert packet["start"] == {"date": start_date}
+    assert packet["end"] == {"date": google_end}
 
 
 def test_missing_finish_date_defaults_to_one_day_all_day_event():
