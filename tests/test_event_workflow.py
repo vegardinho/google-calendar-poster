@@ -87,6 +87,47 @@ def test_all_day_event_includes_its_last_day(
     assert packet["end"] == {"date": google_end}
 
 
+@pytest.mark.parametrize(
+    ("finish", "expected_end"),
+    (
+        ("", "2027-01-13T20:30:00+01:00"),
+        (
+            "<FinishDate><Date>2027-01-13</Date><Clock>18:30:00</Clock></FinishDate>",
+            "2027-01-13T20:30:00+01:00",
+        ),
+        (
+            "<FinishDate><Date>2027-01-13</Date><Clock>19:50:00</Clock></FinishDate>",
+            "2027-01-13T19:50:00+01:00",
+        ),
+    ),
+)
+def test_timed_event_without_real_finish_lasts_two_hours(finish, expected_end):
+    """Default a missing or repeated finish time, but keep a real one."""
+    event = next(
+        iter(
+            eventor_client.iter_elements(
+                response(
+                    f"""\
+<EventList xmlns="urn:eventor">
+  <Event>
+    <EventId>44</EventId>
+    <Name>Timed event</Name>
+    <StartDate><Date>2027-01-13</Date><Clock>18:30:00</Clock></StartDate>
+    {finish}
+  </Event>
+</EventList>
+"""
+                )
+            )
+        )
+    )[1]
+
+    packet = event_payload.make_packet(event, [])
+
+    assert packet["start"]["dateTime"] == "2027-01-13T18:30:00+01:00"
+    assert packet["end"]["dateTime"] == expected_end
+
+
 def test_missing_finish_date_defaults_to_one_day_all_day_event():
     event = next(
         iter(

@@ -67,6 +67,8 @@ EVENTOR_EVENT_QUERIES = (
 MONTHS_FWD = 12
 MONTHS_BACK = 2
 MAX_EVENT_DURATION_DAYS = 7
+# Length of a timed event when Eventor gives no real finish time.
+DEFAULT_DURATION_HOURS = 2
 # Refuse a run that would delete more than this share of the active Managed
 # Calendar Events. A few deletions are always allowed so that a small calendar
 # does not trip the limit during normal use.

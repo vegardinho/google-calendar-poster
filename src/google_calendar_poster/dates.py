@@ -5,7 +5,7 @@ from typing import Any
 import arrow
 from arrow import Arrow
 
-from .config import D_FORMAT, T_FORMAT, TIMEZONE
+from .config import D_FORMAT, DEFAULT_DURATION_HOURS, T_FORMAT, TIMEZONE
 from .eventor_client import local_name, text
 
 
@@ -34,10 +34,10 @@ def event_times(event: Any) -> tuple[Arrow, Arrow]:
     if start is None:
         raise ValueError(f"Eventor event {event_id} is missing a start time")
     end = parse_event_time(event_date(event, "FinishDate"))
-    # Eventor can omit the finish date. Use a sensible duration based on
-    # whether the event has a date-only or timed start.
-    if end is None:
-        end = start if start.hour == 0 else start.shift(hours=4)
+    # Eventor can omit the finish date, or repeat the start time when no finish
+    # time is set. Use a sensible duration for timed events.
+    if end is None or end == start:
+        end = start if start.hour == 0 else start.shift(hours=DEFAULT_DURATION_HOURS)
     return start, end
 
 
