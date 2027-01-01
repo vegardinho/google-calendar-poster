@@ -72,6 +72,9 @@ MAX_EVENT_DURATION_DAYS = 7
 # does not trip the limit during normal use.
 MAX_DELETE_FRACTION = 0.2
 ALWAYS_ALLOWED_DELETES = 5
+# Stop writing after this many failures in a row, since that usually means that
+# Google or the login is broken rather than one Calendar Event.
+MAX_CONSECUTIVE_WRITE_FAILURES = 5
 TODAY = arrow.now()
 START_DATE = TODAY.shift(months=-MONTHS_BACK)
 END_DATE = TODAY.shift(months=+MONTHS_FWD)

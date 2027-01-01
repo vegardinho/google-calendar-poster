@@ -1,10 +1,15 @@
 import pytest
 
 from google_calendar_poster.calendar_alignment import (
+    CalendarWriteError,
     align_calendar_with_eventor,
     plan_calendar_alignment,
 )
-from google_calendar_poster.config import EVENTOR_EVENT_ID_PROPERTY, EVENTOR_EVENT_URL
+from google_calendar_poster.config import (
+    EVENTOR_EVENT_ID_PROPERTY,
+    EVENTOR_EVENT_URL,
+    MAX_CONSECUTIVE_WRITE_FAILURES,
+)
 
 
 def eventor_source(event_id: str) -> dict[str, dict[str, str]]:
@@ -32,6 +37,9 @@ class FakeLogger:
 
     def warning(self, message):
         self.messages.append(("warning", message))
+
+    def error(self, message, exc_info=None):
+        self.messages.append(("error", message))
 
 
 class FakeCalendar:
@@ -496,3 +504,76 @@ def test_alignment_delete_limit_ignores_unmanaged_and_cancelled_events():
         align_calendar_with_eventor(
             FakeCalendar(), [], calendar_events, FakeLogger()
         )
+
+
+class FailingCalendar(FakeCalendar):
+    """Record every attempt and fail for the chosen event IDs."""
+
+    def __init__(self, failing_ids):
+        super().__init__()
+        self.failing_ids = set(failing_ids)
+
+    def post_event(self, event, action):
+        super().post_event(event, action)
+        if event["id"] in self.failing_ids:
+            raise OSError(f"no answer for {event['id']}")
+
+
+def eventor_events(count):
+    return [
+        {
+            "id": str(index),
+            "summary": f"Event {index}",
+            "start": {"date": "2026-11-01"},
+        }
+        for index in range(count)
+    ]
+
+
+def test_alignment_continues_past_failures_and_reports_them_together():
+    calendar = FailingCalendar({"0", "2"})
+    logger = FakeLogger()
+
+    with pytest.raises(CalendarWriteError) as raised:
+        align_calendar_with_eventor(calendar, eventor_events(4), [], logger)
+
+    assert calendar.calls == [("upload", str(index)) for index in range(4)]
+    assert str(raised.value) == (
+        "2 of 4 Calendar changes failed:\n"
+        '- upload "Event 0" (0): OSError: no answer for 0\n'
+        '- upload "Event 2" (2): OSError: no answer for 2'
+    )
+    assert str(raised.value.__cause__) == "no answer for 0"
+    assert [level for level, _ in logger.messages].count("error") == 2
+
+
+def test_alignment_stops_after_consecutive_failures():
+    limit = MAX_CONSECUTIVE_WRITE_FAILURES
+    calendar = FailingCalendar(str(index) for index in range(1, 20))
+
+    with pytest.raises(CalendarWriteError) as raised:
+        align_calendar_with_eventor(
+            calendar, eventor_events(20), [], FakeLogger()
+        )
+
+    assert len(calendar.calls) == 1 + limit
+    assert str(raised.value).startswith(
+        f"{limit} of 20 Calendar changes failed; stopped after {limit} failures "
+        f"in a row, {19 - limit} changes not attempted:"
+    )
+
+
+def test_alignment_success_resets_consecutive_failure_count():
+    limit = MAX_CONSECUTIVE_WRITE_FAILURES
+    count = 2 * limit
+    # Everything fails except one change just before the limit is reached.
+    calendar = FailingCalendar(
+        str(index) for index in range(count - 1) if index != limit - 1
+    )
+
+    with pytest.raises(CalendarWriteError, match=f"{count - 2} of {count} "):
+        align_calendar_with_eventor(
+            calendar, eventor_events(count), [], FakeLogger()
+        )
+
+    assert len(calendar.calls) == count
