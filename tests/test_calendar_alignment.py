@@ -268,6 +268,66 @@ def test_alignment_updates_when_existing_payload_field_is_missing(field, value):
     assert calendar.calls == [("update", "matched")]
 
 
+def test_alignment_clears_removed_location_once():
+    """Clear a location Eventor no longer has, then leave the event alone."""
+    existing = {
+        "id": "calendar-42",
+        **managed_properties("42"),
+        "summary": "Same",
+        "start": {"date": "2026-11-01"},
+        "location": "https://www.google.com/maps/search/?api=1&query=old",
+        "status": "confirmed",
+    }
+    new = [{"id": "42", "summary": "Same", "start": {"date": "2026-11-01"}}]
+
+    plan = plan_calendar_alignment(new, [existing])
+
+    assert [action.kind for action in plan.actions] == ["update"]
+    assert plan.actions[0].event == {**new[0], "id": "calendar-42"}
+
+    # An update replaces the whole event, so the location is gone next time.
+    del existing["location"]
+    assert plan_calendar_alignment(new, [existing]).actions == ()
+
+
+def test_alignment_ignores_calendar_only_fields():
+    """Fields that Google adds do not cause updates."""
+    existing = {
+        "id": "42",
+        **managed_properties("42"),
+        "summary": "Same",
+        "start": {"date": "2026-11-01"},
+        "location": "Same place",
+        "status": "confirmed",
+        "etag": '"1"',
+        "htmlLink": "https://calendar.google.com/event?eid=1",
+        "reminders": {"useDefault": True},
+    }
+    new = [
+        {
+            "id": "42",
+            "summary": "Same",
+            "start": {"date": "2026-11-01"},
+            "location": "Same place",
+        }
+    ]
+
+    assert plan_calendar_alignment(new, [existing]).actions == ()
+
+
+def test_alignment_leaves_location_of_unmanaged_event():
+    """A location on an entry the program did not create is never touched."""
+    existing = {
+        "id": "personal",
+        "summary": "Dentist",
+        "start": {"date": "2026-11-01"},
+        "location": "Oslo",
+        "status": "confirmed",
+    }
+
+    assert plan_calendar_alignment([], [existing]).actions == ()
+
+
 def test_alignment_dry_run_logs_changes_without_modifying_calendar():
     calendar = FakeCalendar()
     logger = FakeLogger()
