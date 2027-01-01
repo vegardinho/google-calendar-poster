@@ -47,8 +47,8 @@
 
    The login is saved as `state/token.pickle`.
 
-If Google later rejects the saved login, repeat step 4. Without a terminal, such as under cron, the run fails and is reported by
-email instead.
+If Google later rejects the saved login, repeat step 4. Without a terminal, such
+as under cron, the run fails and is reported by email instead.
 
 Email error history and scheduler state are stored in `state/`; application logs
 are stored in `logs/`.
