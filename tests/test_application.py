@@ -59,7 +59,8 @@ class FakeCalendarService:
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
-def test_run_orchestrates_eventor_calendar_alignment(monkeypatch, dry_run):
+@pytest.mark.parametrize("force", [False, True])
+def test_run_orchestrates_eventor_calendar_alignment(monkeypatch, dry_run, force):
     """Run the application stages in order with the configured logger."""
     calls = []
     logger = FakeLogger()
@@ -80,7 +81,7 @@ def test_run_orchestrates_eventor_calendar_alignment(monkeypatch, dry_run):
         return ["old"]
 
     def align_calendar_with_eventor(
-        log, calendar, new_events, calendar_events, dry_run
+        log, calendar, new_events, calendar_events, dry_run, force
     ):
         """Record the final Calendar Alignment step and its run options."""
         assert log is logger
@@ -91,6 +92,7 @@ def test_run_orchestrates_eventor_calendar_alignment(monkeypatch, dry_run):
                 new_events,
                 calendar_events,
                 dry_run,
+                force,
             )
         )
 
@@ -103,13 +105,20 @@ def test_run_orchestrates_eventor_calendar_alignment(monkeypatch, dry_run):
         align_calendar_with_eventor,
     )
 
-    application.run(logger, dry_run)
+    application.run(logger, dry_run, force)
 
     assert calls == [
         "setup",
         "get_events",
         ("get_calendar_events", "calendar"),
-        ("align_calendar_with_eventor", "calendar", ["new"], ["old"], dry_run),
+        (
+            "align_calendar_with_eventor",
+            "calendar",
+            ["new"],
+            ["old"],
+            dry_run,
+            force,
+        ),
     ]
     assert logger.messages == [("info", "LOG START")]
 

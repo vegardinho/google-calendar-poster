@@ -17,6 +17,7 @@ from .models import CalendarEvent
 def run(
     log: logging.Logger,
     dry_run: bool = False,
+    force: bool = False,
 ) -> None:
     """Fetch Eventor events and align their Calendar Events."""
     log.info("LOG START")
@@ -24,7 +25,9 @@ def run(
     calendar = setup(log)
     new_events = get_events(log)
     calendar_events = get_calendar_events(log, calendar)
-    align_calendar_with_eventor(log, calendar, new_events, calendar_events, dry_run)
+    align_calendar_with_eventor(
+        log, calendar, new_events, calendar_events, dry_run, force
+    )
 
 
 def _log_end(log: logging.Logger) -> None:
@@ -48,6 +51,7 @@ def align_calendar_with_eventor(
     new_events: Sequence[CalendarEvent],
     calendar_events: Sequence[dict[str, object]],
     dry_run: bool = False,
+    force: bool = False,
 ) -> None:
     """Align fetched Eventor events with existing managed Calendar Events."""
     _align_calendar_with_eventor(
@@ -56,6 +60,7 @@ def align_calendar_with_eventor(
         calendar_events,
         log,
         dry_run,
+        force,
     )
 
 

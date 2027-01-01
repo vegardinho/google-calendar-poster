@@ -2,10 +2,12 @@ import os
 import pickle
 import re
 import logging
+import sys
 import time
 from collections.abc import Callable
 from typing import Any
 
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
@@ -56,9 +58,26 @@ class CalendarClient:
             with open(GOOGLE_TOKEN_FILE, "rb") as token:
                 creds = pickle.load(token)
         if not creds or not creds.valid:
+            needs_login = True
             if creds and creds.expired and creds.refresh_token:
-                creds.refresh(Request())
-            else:
+                try:
+                    creds.refresh(Request())
+                    needs_login = False
+                except RefreshError as error:
+                    # invalid_grant means the saved login has expired or been
+                    # revoked. Other failures are not fixed by logging in again.
+                    if "invalid_grant" not in str(error):
+                        raise
+                    logger.warning("Google rejected the saved login: %s", error)
+            if needs_login:
+                # The browser login waits for a person, so an unattended run
+                # must fail instead of hanging.
+                if not sys.stdin.isatty():
+                    raise RuntimeError(
+                        "Google login required. Run "
+                        "'uv run google-calendar-poster --dry-run' in a terminal "
+                        "to log in again"
+                    )
                 flow = InstalledAppFlow.from_client_secrets_file(
                     GOOGLE_CREDENTIALS_FILE, scopes
                 )

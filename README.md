@@ -15,11 +15,16 @@ uv sync
 ```
 
 Provide the required Google API credentials as `config/credentials.json`.
-Store the email password used for error notifications in
-`config/.email_pwd`.
+Set `EMAIL_ADDRESS` in `config/.env` to the Gmail address that error
+notifications are sent from and to.
+Set `EMAIL_PASSWORD` in `config/.env` to the password (a Gmail app password)
+used to send error notifications. Only dry-runs work without both
+settings.
 Set `CALENDAR_ID` in `config/.env` to select the target calendar; it defaults
 to `primary` when absent. The first run creates `state/token.pickle` after
-authorization. Email error history and scheduler state are stored in `state/`;
+authorization. If Google later rejects the saved login, run the command in a
+terminal to log in again in the browser. Without a terminal, such as under cron,
+the run fails and is reported by email instead. Email error history and scheduler state are stored in `state/`;
 application logs are stored in `logs/`.
 `uv sync` installs the shared `python-tools` modules into this project's
 environment from the pinned Git revision.
@@ -50,6 +55,19 @@ generated payload differs from the stored Calendar event. Review the dry-run
 output before running without `--dry-run`. Updates replace matched events with
 the current Eventor payload and can overwrite manual Calendar edits. Unrelated
 Calendar Events are left untouched.
+
+A run stops without changing anything if Eventor returns something other than
+an event list, or if it would delete more than 20% of the active Managed
+Calendar Events (five deletions are always allowed). The limits are set in
+`config.py`. If a dry-run shows that the deletions are correct, apply them with:
+
+```sh
+uv run google-calendar-poster --force
+```
+
+Errors caught during a normal run are logged and reported by the program's own
+email, and the command exits with status 0. This is deliberate: cron should
+only send its own email for errors the program did not catch.
 
 ## Code layout
 
