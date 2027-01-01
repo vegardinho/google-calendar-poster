@@ -8,7 +8,10 @@ from .config import (
     EVENTOR_EVENT_ID_PROPERTY,
     MAX_CONSECUTIVE_WRITE_FAILURES,
     MAX_DELETE_FRACTION,
+    START_DATE,
+    TIMEZONE,
 )
+from .dates import parse_event_time
 from .models import CalendarEvent
 
 
@@ -42,6 +45,21 @@ def _eventor_id_for_calendar_event(event: dict[str, object]) -> str | None:
             if isinstance(eventor_id, str) and eventor_id:
                 return eventor_id
     return None
+
+
+def _started_by_range_start(event: dict[str, Any]) -> bool:
+    """Return whether an event started on or before the first day fetched.
+
+    Google returns events that end after the range starts, while Eventor may
+    leave out those that started before it. Absence from Eventor therefore does
+    not show that such an event was removed. The whole first day counts, since
+    START_DATE includes the time of day.
+    """
+    start = event["start"]
+    start_time = parse_event_time(start.get("dateTime") or start.get("date"))
+    if start_time is None:
+        raise ValueError(f"Calendar Event {event.get('id')} has no start time")
+    return start_time.date() <= START_DATE.to(TIMEZONE).date()
 
 
 def plan_calendar_alignment(
@@ -108,11 +126,12 @@ def plan_calendar_alignment(
                 )
 
     # Managed Calendar Events absent from Eventor are stale, except events
-    # already marked cancelled by Calendar.
+    # already marked cancelled by Calendar and events too old to judge.
     for eventor_id, (_, old_event) in managed_events.items():
         if (
             eventor_id not in aligned_eventor_ids
             and old_event.get("status") != "cancelled"
+            and not _started_by_range_start(old_event)
         ):
             actions.append(CalendarAction("delete", dict(old_event)))
     for new_event in new_events:
