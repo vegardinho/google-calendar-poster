@@ -367,6 +367,69 @@ def unchanged_eventor_events(calendar_events):
     ]
 
 
+# The range starts at 2026-09-15 15:30 in tests, see conftest.py.
+@pytest.mark.parametrize(
+    ("start", "end", "deleted"),
+    [
+        ({"date": "2026-09-14"}, {"date": "2026-09-15"}, False),
+        # Starts before the range and ends inside it.
+        ({"date": "2026-09-12"}, {"date": "2026-09-18"}, False),
+        (
+            {"dateTime": "2026-09-14T20:00:00+02:00"},
+            {"dateTime": "2026-09-16T12:00:00+02:00"},
+            False,
+        ),
+        # The first day counts as a whole.
+        ({"date": "2026-09-15"}, {"date": "2026-09-16"}, False),
+        (
+            {"dateTime": "2026-09-15T18:00:00+02:00"},
+            {"dateTime": "2026-09-15T20:00:00+02:00"},
+            False,
+        ),
+        ({"date": "2026-09-16"}, {"date": "2026-09-17"}, True),
+        # 22:30 UTC on the 15th is 00:30 on the 16th in Norway.
+        (
+            {"dateTime": "2026-09-15T22:30:00Z"},
+            {"dateTime": "2026-09-16T10:00:00Z"},
+            True,
+        ),
+    ],
+)
+def test_alignment_only_deletes_events_that_start_after_first_day(
+    start, end, deleted
+):
+    calendar = FakeCalendar()
+    existing = {
+        "id": "calendar-42",
+        **managed_properties("42"),
+        "summary": "Absent from Eventor",
+        "start": start,
+        "end": end,
+        "status": "confirmed",
+    }
+
+    align_calendar_with_eventor(
+        calendar, [], [existing], FakeLogger(), force=True
+    )
+
+    assert calendar.calls == ([("delete", "calendar-42")] if deleted else [])
+
+
+def test_alignment_still_updates_old_event_returned_by_eventor():
+    existing = {
+        "id": "calendar-42",
+        **managed_properties("42"),
+        "summary": "Old",
+        "start": {"date": "2026-09-12"},
+        "status": "confirmed",
+    }
+    new = [{"id": "42", "summary": "New", "start": {"date": "2026-09-12"}}]
+
+    plan = plan_calendar_alignment(new, [existing])
+
+    assert [action.kind for action in plan.actions] == ["update"]
+
+
 def test_alignment_refuses_excessive_deletes_before_any_write():
     calendar = FakeCalendar()
     calendar_events = active_managed_events(50)

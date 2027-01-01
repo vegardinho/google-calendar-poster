@@ -56,6 +56,10 @@ output before running without `--dry-run`. Updates replace matched events with
 the current Eventor payload and can overwrite manual Calendar edits. Unrelated
 Calendar Events are left untouched.
 
+Calendar Events that started two months ago or earlier are never deleted, even
+with `--force`, because Eventor may no longer return them. The limit is
+`MONTHS_BACK` in `config.py`.
+
 A run stops without changing anything if Eventor returns something other than
 an event list, or if it would delete more than 20% of the active Managed
 Calendar Events (five deletions are always allowed). The limits are set in
