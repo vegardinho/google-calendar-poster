@@ -128,3 +128,48 @@ def test_get_organization_names_skips_request_for_empty_ids():
     client = EventorClient("key", session=Session())
 
     assert client.get_organization_names(set()) == {}
+
+
+def documents_client(content, status_code=200):
+    class Session:
+        def get(self, *args, **kwargs):
+            response = requests.Response()
+            response.status_code = status_code
+            response._content = content
+            return response
+
+    return EventorClient("key", session=Session(), sleep=lambda _: None)
+
+
+@pytest.mark.parametrize(
+    ("content", "status_code"),
+    [
+        (b"busy", 503),
+        (b"denied", 403),
+        (b"", 200),
+        (b"not xml", 200),
+        (b"<html><body><p>Maintenance</p></body></html>", 200),
+    ],
+)
+def test_get_documents_returns_none_when_unavailable(content, status_code):
+    """A failed fetch must not look like Eventor having no documents."""
+    assert documents_client(content, status_code).get_documents({}) is None
+
+
+def test_get_documents_returns_empty_dict_when_eventor_has_none():
+    client = documents_client(b'<DocumentList xmlns="urn:eventor" />')
+
+    assert client.get_documents({}) == {}
+
+
+def test_get_documents_groups_links_by_event():
+    client = documents_client(
+        b"<DocumentList>"
+        b"<Document><EventId>42</EventId><Name>PM</Name><Url>u1</Url></Document>"
+        b"<Document><EventId>42</EventId><Url>u2</Url></Document>"
+        b"</DocumentList>"
+    )
+
+    assert client.get_documents({}) == {
+        "42": [("PM", "u1"), ("Eventor document", "u2")]
+    }

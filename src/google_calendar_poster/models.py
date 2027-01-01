@@ -31,3 +31,5 @@ class CalendarEvent(TypedDict):
     start: CalendarDate
     end: CalendarDate
     location: NotRequired[str]
+    # Internal marker, removed by Calendar Alignment before anything is written.
+    documentsUnavailable: NotRequired[bool]

@@ -20,10 +20,14 @@ EVENT_STATUS_PREFIXES = {"10": "[AVLYST]", "13": "[FLYTTET]"}
 
 def make_packet(
     event: Any,
-    documents: list[tuple[str, str]],
+    documents: list[tuple[str, str]] | None,
     organizations_by_id: Mapping[str, str] | None = None,
 ) -> CalendarEvent:
-    """Create a Calendar payload with plain-text details and status-aware titles."""
+    """Create a Calendar payload with plain-text details and status-aware titles.
+
+    Pass None for `documents` when they could not be fetched. The payload is
+    then marked so that Calendar Alignment keeps the links already stored.
+    """
     # Build the Google Calendar payload from Eventor fields while leaving
     # optional values out when Eventor did not provide them.
     event_id = first_text(event, "EventId", "Id")
@@ -37,7 +41,7 @@ def make_packet(
     if organizer:
         description_parts.append(f"Arrangør: {organizer}")
     description_parts.append(f"Arrangementslenke: {event_url}")
-    description_parts.extend(f"{name}: {url}" for name, url in documents)
+    description_parts.extend(f"{name}: {url}" for name, url in documents or [])
 
     packet: CalendarEvent = {
         "summary": summary,
@@ -53,6 +57,8 @@ def make_packet(
     location = location_details(event)
     if location:
         packet["location"] = location
+    if documents is None:
+        packet["documentsUnavailable"] = True
     return packet
 
 

@@ -56,6 +56,9 @@ output before running without `--dry-run`. Updates replace matched events with
 the current Eventor payload and can overwrite manual Calendar edits. Unrelated
 Calendar Events are left untouched.
 
+If Eventor's document list cannot be fetched, the run continues and the document
+links already in the Calendar are kept until a later run can fetch the list.
+
 Calendar Events that started two months ago or earlier are never deleted, even
 with `--force`, because Eventor may no longer return them. The limit is
 `MONTHS_BACK` in `config.py`.
@@ -129,7 +132,9 @@ GitHub Actions runs the same suite on every pull request
 Current coverage is split across:
 
 - `tests/test_eventor_client.py`: Eventor XML/JSON parsing, transient HTTP
-  retries, and retry exhaustion.
+  retries, retry exhaustion, and unavailable documents.
+- `tests/test_document_links.py`: document links kept when Eventor's documents
+  are unavailable, and removed when Eventor has removed them.
 - `tests/test_calendar_client.py`: Google Calendar pagination, event insertion,
   and bounded rate-limit retries.
 - `tests/test_calendar_alignment.py`: event updates (including description and

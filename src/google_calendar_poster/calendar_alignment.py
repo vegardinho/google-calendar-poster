@@ -62,6 +62,28 @@ def _started_by_range_start(event: dict[str, Any]) -> bool:
     return start_time.date() <= START_DATE.to(TIMEZONE).date()
 
 
+def _keep_document_links(
+    new_event: CalendarEvent, existing_event: dict[str, object] | None
+) -> CalendarEvent:
+    """Keep stored document links when Eventor's documents were unavailable.
+
+    The links follow the event link in the description. If the event link is
+    not found as written, such as after an edit in Google Calendar, the whole
+    stored description is kept until the documents can be fetched again.
+    """
+    event = new_event.copy()
+    if not event.pop("documentsUnavailable", False) or existing_event is None:
+        return event
+    stored = existing_event.get("description")
+    if isinstance(stored, str) and stored:
+        event_link = event["description"].rsplit("\n\n", 1)[-1]
+        _, found, document_links = stored.partition(event_link)
+        event["description"] = (
+            event["description"] + document_links if found else stored
+        )
+    return event
+
+
 def plan_calendar_alignment(
     new_events: Sequence[CalendarEvent],
     calendar_events: Sequence[dict[str, object]],
@@ -97,6 +119,11 @@ def plan_calendar_alignment(
             "Refusing to overwrite unmanaged Calendar Event with "
             f"Eventor event ID {event_id}"
         )
+
+    new_events = [
+        _keep_document_links(event, managed_events.get(event["id"], ("", None))[1])
+        for event in new_events
+    ]
 
     actions: list[CalendarAction] = []
     aligned_eventor_ids: set[str] = set()
