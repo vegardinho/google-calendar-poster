@@ -8,26 +8,50 @@
 
 ## Setup
 
-Create the environment and install the locked dependencies:
+1. **Install the dependencies.** From the project directory, run:
 
-```sh
-uv sync
-```
+   ```sh
+   uv sync
+   ```
 
-Provide the required Google API credentials as `config/credentials.json`.
-Set `EMAIL_ADDRESS` in `config/.env` to the Gmail address that error
-notifications are sent from and to.
-Set `EMAIL_PASSWORD` in `config/.env` to the password (a Gmail app password)
-used to send error notifications. Only dry-runs work without both
-settings.
-Set `CALENDAR_ID` in `config/.env` to select the target calendar; it defaults
-to `primary` when absent. The first run creates `state/token.pickle` after
-authorization. If Google later rejects the saved login, run the command in a
-terminal to log in again in the browser. Without a terminal, such as under cron,
-the run fails and is reported by email instead. Email error history and scheduler state are stored in `state/`;
-application logs are stored in `logs/`.
-`uv sync` installs the shared `python-tools` modules into this project's
-environment from the pinned Git revision.
+   This also installs the shared `python-tools` modules from the pinned Git
+   revision.
+
+2. **Add Google API credentials.** Create `config/` if it does not exist, and
+   save the Google OAuth credentials as `config/credentials.json`.
+
+3. **Create `config/.env`** with these settings:
+
+   ```sh
+   EVENTOR_API_KEY=...
+   EMAIL_ADDRESS=...
+   EMAIL_PASSWORD=...
+   CALENDAR_ID=...
+   ```
+
+   - `EVENTOR_API_KEY` is the key used to fetch events from Eventor. It can
+     also be set as an environment variable.
+   - `EMAIL_ADDRESS` is the Gmail address that error notifications are sent
+     from and to.
+   - `EMAIL_PASSWORD` is the password (a Gmail app password) used to send error
+     notifications. Only dry-runs work without both email settings.
+   - `CALENDAR_ID` is optional and selects the target calendar. Leave the line
+     out to use `primary`.
+
+4. **Authorize Google Calendar.** Run a dry-run in a terminal and complete the
+   login in the browser. This changes nothing in the calendar.
+
+   ```sh
+   uv run google-calendar-poster --dry-run
+   ```
+
+   The login is saved as `state/token.pickle`.
+
+If Google later rejects the saved login, repeat step 4. Without a terminal, such
+as under cron, the run fails and is reported by email instead.
+
+Email error history and scheduler state are stored in `state/`; application logs
+are stored in `logs/`.
 
 ## Run
 
